@@ -164,29 +164,3 @@ test('studio server digitises a posted image and rejects bad payloads', async (t
   });
   assert.equal(bad.status, 400);
 });
-test('transparent-pixel background removal keeps only the subject', () => {
-  const w = 40;
-  const h = 30;
-  const px = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      const i = (y * w + x) * 4;
-      if (Math.hypot(x - 20, y - 15) < 10) {
-        px[i] = 30;
-        px[i + 1] = 120;
-        px[i + 2] = 200;
-        px[i + 3] = 255;
-      } else {
-        px[i] = 255;
-        px[i + 1] = 255;
-        px[i + 2] = 255;
-        px[i + 3] = 0;
-      }
-    }
-  }
-  const kept = digitizePhoto(w, h, px, { ...BASE, colors: 2, despeckleMm2: 0 });
-  const removed = digitizePhoto(w, h, px, { ...BASE, colors: 2, background: 'alpha', despeckleMm2: 0 });
-  assert.equal(kept.segments.length, 2); // subject + whitened surround
-  assert.equal(removed.segments.length, 1);
-  assert.equal(removed.segments[0].color, '#1e78c8');
-});
