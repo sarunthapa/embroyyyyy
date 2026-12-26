@@ -46,17 +46,32 @@ function loadFile(file) {
     canvas.width = state.width;
     canvas.height = state.height;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.fillStyle = '#ffffff'; // transparent pixels become white fabric
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    state.rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    // Neutralise the RGB of clearly-transparent pixels to white so smoothing
+    // cannot bleed dark fringes into the subject; the alpha channel still
+    // tells the server which pixels to drop ("Remove — transparent pixels").
+    let transparent = 0;
+    for (let i = 0; i < data.data.length; i += 4) {
+      if (data.data[i + 3] < 128) {
+        data.data[i] = 255;
+        data.data[i + 1] = 255;
+        data.data[i + 2] = 255;
+        transparent += 1;
+      }
+    }
+    state.rgba = data.data;
+    if (transparent > (data.data.length / 4) * 0.02) {
+      $('bgMode').value = 'alpha';
+      syncBgUi();
+    }
 
     // Show the downsampled source as the thumbnail.
     const thumb = $('thumb');
     thumb.width = state.width;
     thumb.height = state.height;
-    thumb.getContext('2d').putImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
+    thumb.getContext('2d').putImageData(data, 0, 0);
     thumb.hidden = false;
     $('dropHint').hidden = true;
     $('dropzone').classList.add('has-image');
@@ -89,7 +104,16 @@ function currentOptions() {
     threshold: Number($('threshold').value),
     smooth: Number($('smooth').value),
     despeckleMm2: Number($('despeckle').value) || 0,
+    background: $('bgMode').value,
+    bgColor: hexToRgb($('bgColor').value),
+    bgTolerance: Number($('bgTol').value),
   };
+}
+
+const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+function syncBgUi() {
+  $('bgColorRow').hidden = $('bgMode').value !== 'color';
 }
 
 function updateSizeOut() {
@@ -250,9 +274,40 @@ for (const radio of document.querySelectorAll('input[name="mode"]')) {
     scheduleDigitize();
   });
 }
+$('bgMode').addEventListener('change', () => {
+  syncBgUi();
+  scheduleDigitize();
+});
+$('bgColor').addEventListener('input', scheduleDigitize);
+$('bgTol').addEventListener('input', () => {
+  $('bgTolOut').textContent = $('bgTol').value;
+  scheduleDigitize();
+});
+
+// Click the thumbnail to sample a colour as the background reference.
+$('thumb').addEventListener('click', (e) => {
+  if (!state.rgba) return;
+  const rect = e.target.getBoundingClientRect();
+  const x = Math.min(
+    state.width - 1,
+    Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * state.width)),
+  );
+  const y = Math.min(
+    state.height - 1,
+    Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * state.height)),
+  );
+  const i = (y * state.width + x) * 4;
+  $('bgColor').value = `#${[state.rgba[i], state.rgba[i + 1], state.rgba[i + 2]]
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')}`;
+  $('bgMode').value = 'color';
+  syncBgUi();
+  scheduleDigitize();
+});
 $('go').addEventListener('click', digitize);
 
 syncModeUi();
+syncBgUi();
 updateSizeOut();
 
 /**

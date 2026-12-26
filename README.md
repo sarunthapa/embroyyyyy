@@ -42,6 +42,9 @@ preview plus a downloadable `.dst`. Everything stays on your PC — no uploads.
   or Detailed (0.4 mm). The stitch count updates live as you tweak.
 - **Tone** — brightness/contrast, line-art threshold, smoothing and a
   speck-removal size so dust doesn't become thousands of tiny stitches.
+- **Background** — keep everything, remove the detected corner colour, remove
+  transparent pixels (PNG logos — auto-detected on load), or remove a picked
+  colour with a tolerance slider. Click the thumbnail to sample a colour.
 
 The generated `.dst` carries a self-describing header note (source name, size,
 stitch count, thread order) like the hand-made samples do.

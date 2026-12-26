@@ -48,7 +48,7 @@ export function boxBlur(rgba, w, h, radius = 1, passes = 1) {
         out[o] = r / n;
         out[o + 1] = g / n;
         out[o + 2] = b / n;
-        out[o + 3] = 255;
+        out[o + 3] = src[o + 3]; // keep alpha: background removal reads it
       }
     }
     src = out;
@@ -68,7 +68,7 @@ export function applyTone(rgba, { brightness = 0, contrast = 0 } = {}) {
     out[i] = clamp255(c * (rgba[i] - 128) + 128 + brightness);
     out[i + 1] = clamp255(c * (rgba[i + 1] - 128) + 128 + brightness);
     out[i + 2] = clamp255(c * (rgba[i + 2] - 128) + 128 + brightness);
-    out[i + 3] = 255;
+    out[i + 3] = rgba[i + 3]; // keep alpha: background removal reads it
   }
   return out;
 }
@@ -78,12 +78,18 @@ export function applyTone(rgba, { brightness = 0, contrast = 0 } = {}) {
  * channel range until k boxes remain, then average each box. Returns a
  * palette of [r, g, b] tuples (possibly fewer than k when colours repeat).
  */
-export function medianCutPalette(rgba, k, maxSamples = 16384) {
+export function medianCutPalette(rgba, k, maxSamples = 16384, skip = null) {
   const n = rgba.length / 4;
   const stride = Math.max(1, Math.floor(n / maxSamples));
   const samples = [];
   for (let i = 0; i < n; i += stride) {
+    if (skip && skip[i]) continue; // background must not steer the palette
     samples.push([rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]]);
+  }
+  if (!samples.length) {
+    for (let i = 0; i < n; i += stride) {
+      samples.push([rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]]);
+    }
   }
   if (!samples.length) return [];
   const rangeOf = (box, ch) => {
@@ -256,6 +262,55 @@ export function rasterFill(mask, w, h, { mmPerPx01, pitch01, step01, from = [0, 
 const toHex = ([r, g, b]) =>
   `#${[r, g, b].map((v) => clamp255(Math.round(v)).toString(16).padStart(2, '0')).join('')}`;
 
+/**
+ * Pixels that count as background (never stitched): everything within
+ * `bgTolerance` (0..100 → RGB distance 0..250) of a reference colour — the
+ * four-corner average in 'auto' mode, an explicit colour otherwise.
+ * Returns a Uint8Array mask, or null when nothing should be removed.
+ */
+export function backgroundMask(
+  width,
+  height,
+  rgba,
+  { background = 'none', bgColor = null, bgTolerance = 12 } = {},
+) {
+  if (background === 'none') return null;
+  let ref;
+  if (background === 'alpha') {
+    // Transparent PNGs: the alpha channel is the background decision.
+    const mask = new Uint8Array(width * height);
+    for (let i = 0; i < width * height; i += 1) {
+      mask[i] = rgba[i * 4 + 3] < 128 ? 1 : 0;
+    }
+    return mask;
+  }
+  if (background === 'auto') {
+    const corners = [0, width - 1, (height - 1) * width, height * width - 1];
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    for (const i of corners) {
+      r += rgba[i * 4];
+      g += rgba[i * 4 + 1];
+      b += rgba[i * 4 + 2];
+    }
+    ref = [r / 4, g / 4, b / 4];
+  } else {
+    if (!Array.isArray(bgColor) || bgColor.length !== 3) return null;
+    ref = bgColor;
+  }
+  const tol = bgTolerance * 2.5;
+  const tol2 = tol * tol;
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i += 1) {
+    const dr = rgba[i * 4] - ref[0];
+    const dg = rgba[i * 4 + 1] - ref[1];
+    const db = rgba[i * 4 + 2] - ref[2];
+    mask[i] = dr * dr + dg * dg + db * db <= tol2 ? 1 : 0;
+  }
+  return mask;
+}
+
 /** Hard stop so a runaway design cannot produce an unusable file. */
 const STITCH_HARD_CAP = 250_000;
 /** Soft warning threshold (home machines choke well before the hard cap). */
@@ -273,6 +328,10 @@ const STITCH_WARN = 90_000;
  *   threshold,                line-art luminance cut (0..255)
  *   smooth,                   box-blur passes (0..2)
  *   despeckleMm2,             drop colour blobs smaller than this (0 = off)
+ *   background,               'none' | 'auto' | 'color' — backdrop to skip
+ *   bgColor,                  [r,g,b] reference for 'color' mode
+ *   bgTolerance,              0..100 how close a pixel must be to the
+ *                            reference colour to count as background
  * }
  * Returns { segments: [{ name, color, records, areaPx }], stats, warnings }.
  */
@@ -289,11 +348,15 @@ export function digitizePhoto(width, height, rgba, options = {}) {
     threshold = 128,
     smooth = 0,
     despeckleMm2 = 0,
+    background = 'none',
+    bgColor = null,
+    bgTolerance = 12,
   } = options;
 
   let px = rgba;
   if (smooth > 0) px = boxBlur(px, width, height, smooth, 1);
   px = applyTone(px, { brightness, contrast });
+  const bgMask = backgroundMask(width, height, px, { background, bgColor, bgTolerance });
 
   const mmPerPx01 = (widthMm * 10) / width; // 0.1 mm per pixel
   const mmPerPx = widthMm / width;
@@ -306,16 +369,16 @@ export function digitizePhoto(width, height, rgba, options = {}) {
     const mask = new Uint8Array(width * height);
     for (let i = 0; i < width * height; i += 1) {
       const lum = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
-      mask[i] = lum < threshold ? 1 : 0;
+      mask[i] = lum < threshold && !(bgMask && bgMask[i]) ? 1 : 0;
     }
     layers.push({ color: '#1a1a1a', mask: despeckleMask(mask, width, height, minBlobPx) });
   } else {
-    const palette = medianCutPalette(px, Math.max(1, Math.min(8, colors)));
+    const palette = medianCutPalette(px, Math.max(1, Math.min(8, colors)), 16384, bgMask);
     const idx = assignNearest(px, palette);
     for (let c = 0; c < palette.length; c += 1) {
       const mask = new Uint8Array(width * height);
       for (let i = 0; i < idx.length; i += 1) {
-        if (idx[i] === c) mask[i] = 1;
+        if (idx[i] === c && !(bgMask && bgMask[i])) mask[i] = 1;
       }
       layers.push({ color: toHex(palette[c]), mask: despeckleMask(mask, width, height, minBlobPx) });
     }
@@ -329,6 +392,14 @@ export function digitizePhoto(width, height, rgba, options = {}) {
     .sort((a, b) => b.areaPx - a.areaPx);
 
   const warnings = [];
+  if (bgMask) {
+    const cov = bgMask.reduce((s, v) => s + v, 0) / (width * height);
+    if (cov > 0.95) {
+      warnings.push(
+        `The chosen background covers ~${Math.round(cov * 100)}% of the image — almost nothing is left to stitch.`,
+      );
+    }
+  }
   if (widthMm > 130) {
     warnings.push(`${widthMm} mm wide is beyond most home hoops — check your hoop capacity.`);
   }

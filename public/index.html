@@ -60,6 +60,27 @@
         </fieldset>
 
         <fieldset>
+          <legend>Background</legend>
+          <div class="row">
+            <select id="bgMode">
+              <option value="none" selected>Keep everything</option>
+              <option value="auto">Remove — detect from corners</option>
+              <option value="alpha">Remove — transparent pixels</option>
+              <option value="color">Remove — picked colour</option>
+            </select>
+          </div>
+          <div class="row" id="bgColorRow" hidden>
+            <label>Colour <input id="bgColor" type="color" value="#ffffff" /></label>
+            <label>Tolerance <input id="bgTol" type="range" min="0" max="60" value="12" /></label>
+            <span id="bgTolOut" class="muted">12</span>
+          </div>
+          <p class="muted">
+            Auto samples the four photo corners. Click the thumbnail to pick a
+            colour. Logos on a plain background come out cleanest.
+          </p>
+        </fieldset>
+
+        <fieldset>
           <legend>Tone</legend>
           <div class="row"><label>Brightness <input id="brightness" type="range" min="-60" max="60" value="0" /></label><span id="brightnessOut" class="muted">0</span></div>
           <div class="row"><label>Contrast <input id="contrast" type="range" min="-60" max="60" value="0" /></label><span id="contrastOut" class="muted">0</span></div>

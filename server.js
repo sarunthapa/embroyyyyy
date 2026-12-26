@@ -78,6 +78,14 @@ async function handleDigitize(req, res) {
     threshold: Math.round(clampNum(o.threshold, 0, 255, 128)),
     smooth: Math.round(clampNum(o.smooth, 0, 2, 0)),
     despeckleMm2: clampNum(o.despeckleMm2, 0, 25, 0),
+    background: ['none', 'auto', 'alpha', 'color'].includes(o.background)
+      ? o.background
+      : 'none',
+    bgColor:
+      Array.isArray(o.bgColor) && o.bgColor.length === 3
+        ? o.bgColor.map((v) => Math.round(clampNum(v, 0, 255, 0)))
+        : null,
+    bgTolerance: clampNum(o.bgTolerance, 0, 100, 12),
   };
 
   const { segments, stats, warnings } = digitizePhoto(width, height, raw, options);

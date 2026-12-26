@@ -56,7 +56,13 @@ main {
 }
 #dropzone.drag { border-color: var(--accent); background: #eaf0fb; }
 #dropzone.has-image { border-style: solid; }
-#thumb { max-width: 100%; max-height: 220px; }
+#thumb {
+  max-width: 100%;
+  max-height: 220px;
+  cursor: crosshair;
+  /* checkerboard shows transparency through the canvas */
+  background: repeating-conic-gradient(#e8ebee 0% 25%, #fff 0% 50%) 50% / 14px 14px;
+}
 #dropHint small { color: var(--muted); }
 
 fieldset {
