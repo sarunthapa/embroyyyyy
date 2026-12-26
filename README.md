@@ -12,6 +12,7 @@ the format nearly every commercial embroidery machine reads.
 | `src/designs.js` | Parametric stitch programs (heart outline, square block) |
 | `scripts/generate-sample.mjs` | Writes `samples/heart.dst` |
 | `scripts/generate-uzumaki.mjs` | Writes `samples/uzumaki.dst` (Uzumaki spiral crest) |
+| `scripts/generate-ninja.mjs` | Writes `samples/ninja.dst` (Hattori-style ninja character) |
 | `scripts/preview-sample.mjs` | Renders any `.dst` to an SVG stitch preview |
 | `test/dst.test.mjs` | `node --test` suite: bit table, header offsets, round-trips |
 

@@ -154,3 +154,131 @@ export function uzumakiSpiralDesign({
   }
   return records;
 }
+
+/** Signed area of a polygon (positive = counter-clockwise). */
+function signedArea(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[(i + 1) % pts.length];
+    s += x1 * y2 - x2 * y1;
+  }
+  return s / 2;
+}
+
+/** Push a travel move as jump records, split so each stays inside ±121. */
+function pushJump(records, from, to) {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 120));
+  let cx = from[0];
+  let cy = from[1];
+  for (let s = 0; s < steps; s += 1) {
+    const nx = Math.round(from[0] + (dx * (s + 1)) / steps);
+    const ny = Math.round(from[1] + (dy * (s + 1)) / steps);
+    records.push({ dx: nx - cx, dy: ny - cy, command: CMD.JUMP });
+    cx = nx;
+    cy = ny;
+  }
+  return [cx, cy];
+}
+
+/**
+ * Row-fill a set of polygons with the nonzero winding rule: solids are
+ * normalised to CCW and holes to CW, so overlapping solids union cleanly
+ * and holes stay open. Each scanline row becomes run-stitch segments
+ * (split to the per-record range), separated by travel jumps.
+ */
+function fillRows(shapes, pitch) {
+  const polys = shapes.map(({ pts, hole = false }) => {
+    const ccw = signedArea(pts) > 0;
+    return ccw === !hole ? pts : pts.slice().reverse();
+  });
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const pts of polys) {
+    for (const [, y] of pts) {
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  const records = [];
+  let cur = null; // current machine position after the last record
+  for (let y = minY + pitch / 2; y < maxY; y += pitch) {
+    const crossings = [];
+    for (const pts of polys) {
+      for (let i = 0; i < pts.length; i += 1) {
+        const [ax, ay] = pts[i];
+        const [bx, by] = pts[(i + 1) % pts.length];
+        if ((ay > y) !== (by > y)) {
+          const t = (y - ay) / (by - ay);
+          crossings.push({ x: ax + (bx - ax) * t, d: by > ay ? 1 : -1 });
+        }
+      }
+    }
+    crossings.sort((a, b) => a.x - b.x);
+    let w = 0;
+    let start = null;
+    const segs = [];
+    for (const c of crossings) {
+      const prevW = w;
+      w += c.d;
+      if (prevW === 0 && w !== 0) start = c.x;
+      else if (prevW !== 0 && w === 0 && start !== null) {
+        segs.push([start, c.x]);
+        start = null;
+      }
+    }
+    const ry = Math.round(y);
+    for (const [x0, x1] of segs) {
+      const sx = Math.round(x0);
+      if (cur === null) cur = pushJump(records, [0, 0], [sx, ry]);
+      else cur = pushJump(records, cur, [sx, ry]);
+      const len = x1 - x0;
+      const steps = Math.max(1, Math.ceil(len / 120));
+      let cx = sx;
+      for (let s = 0; s < steps; s += 1) {
+        const nx = Math.round(x0 + (len * (s + 1)) / steps);
+        records.push({ dx: nx - cx, dy: 0, command: CMD.STITCH });
+        cx = nx;
+      }
+      cur = [cx, ry];
+    }
+  }
+  return records;
+}
+
+/**
+ * Ninja character (Hattori-style shinobi): hooded head with an eye slit and
+ * two eyes, headband tails, belted torso, planted legs and a raised sword.
+ * Filled as one colour block with the face slit left open (fabric shows
+ * through) — the classic embroidered ninja patch read. ~86 mm tall.
+ */
+export function ninjaDesign({ scale = 10, pitch = 6 } = {}) {
+  const S = (pts) => pts.map(([x, y]) => [Math.round(x * scale), Math.round(y * scale)]);
+  const head = [];
+  for (let k = 0; k < 12; k += 1) {
+    const a = (k / 12) * Math.PI * 2;
+    head.push([12 * Math.cos(a), 58 + 12 * Math.sin(a)]);
+  }
+  const shapes = [
+    { pts: S(head) },
+    { pts: S([[-9, 56], [9, 56], [9, 62], [-9, 62]]), hole: true },
+    { pts: S([[-6.5, 57.5], [-2.5, 57.5], [-2.5, 60.5], [-6.5, 60.5]]) },
+    { pts: S([[2.5, 57.5], [6.5, 57.5], [6.5, 60.5], [2.5, 60.5]]) },
+    { pts: S([[9, 59], [17, 58], [23, 53], [21, 51], [15, 55], [9, 56]]) },
+    { pts: S([[9, 54], [16, 52], [21, 47], [19, 45], [13, 50], [9, 51]]) },
+    { pts: S([[-9, 48], [9, 48], [11, 28], [-11, 28]]) },
+    { pts: S([[-11.5, 30], [11.5, 30], [11.5, 26], [-11.5, 26]]) },
+    { pts: S([[-10, 28], [-2, 28], [-3, 9], [-11, 9]]) },
+    { pts: S([[-12, 9], [-1, 9], [-1, 4], [-13, 4]]) },
+    { pts: S([[10, 28], [2, 28], [3, 9], [11, 9]]) },
+    { pts: S([[12, 9], [1, 9], [1, 4], [13, 4]]) },
+    { pts: S([[8, 46], [12, 45], [19, 57], [15, 59]]) },
+    { pts: S([[-8, 46], [-12, 45], [-15, 30], [-11, 29]]) },
+    { pts: S([[13, 56], [25, 55], [25, 53], [13, 54]]) },
+    { pts: S([[16, 57], [20, 57], [23, 84], [20, 84]]) },
+    { pts: S([[20, 84], [23, 84], [21.5, 90]]) },
+  ];
+  return fillRows(shapes, pitch);
+}
