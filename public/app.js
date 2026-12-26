@@ -1,13 +1,28 @@
 const $ = (id) => document.getElementById(id);
 
+const RASTER_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
+
 const state = {
   files: [],
+  fileMeta: new Map(), // file -> { thumbUrl, width, height }
+  capabilities: { machines: [], fabrics: [], version: '0.1.28' },
   currentJob: null,
+  previewMode: 'embroidery', // 'original' | 'embroidery'
   zoom: 1,
   previewImgObj: null,
+  studioAvailable: false,
 };
 
-const RASTER_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
+const BUILTIN_PRESETS = [
+  { name: 'Left Chest Logo (Commercial DST)', desc: '100×100 mm · Commercial DST · Standard Twill · Tatami', opts: { machine: 'commercial-dst', hoop: '100x100', fabric: 'standard', fillStyle: 'tatami', hat: false, overSewn: false } },
+  { name: 'Structured Cap Front (3D / Buckram)', desc: '130×60 mm · Cap Order · Structured Cap · Fewer Trims', opts: { machine: 'commercial-dst', hoop: '130x60', fabric: 'structured-cap', fillStyle: 'tatami', hat: true, overSewn: true } },
+  { name: 'Unstructured Dad Hat', desc: '110×55 mm · Cap Order · Thin Cap · Pull Comp 0.25', opts: { machine: 'commercial-dst', hoop: '110x55', fabric: 'thin-cap', fillStyle: 'tatami', hat: true, pullComp: '0.25' } },
+  { name: 'Jacket Back Large (Tajima)', desc: '280×280 mm · Tajima TMEZ-SC · Standard Twill', opts: { machine: 'tajima-tmez-sc', hoop: '280x280', fabric: 'standard', fillStyle: 'tatami', hat: false } },
+  { name: 'Polo / Athletic Knit', desc: '100×100 mm · Performance Knit · Strong Underlay', opts: { machine: 'commercial-dst', hoop: '100x100', fabric: 'performance-knit', fillStyle: 'tatami', fillUnderlay: 'walk+rows' } },
+  { name: 'Photo Thread Painting (8 Colors)', desc: '150×150 mm · Thread Painting Fill · 8 Colors Simplify', opts: { machine: 'commercial-dst', hoop: '150x150', fabric: 'standard', fillStyle: 'thread-painting', maxColors: 8 } },
+  { name: 'Towel / Terry High Pile', desc: '130×180 mm · High Pile · Strong Underlay', opts: { machine: 'commercial-dst', hoop: '130x180', fabric: 'pile', fillStyle: 'tatami' } },
+  { name: 'Leather / Vinyl Patch', desc: '100×100 mm · Leather Preset · Open Density', opts: { machine: 'commercial-dst', hoop: '100x100', fabric: 'leather', fillStyle: 'tatami' } },
+];
 
 function getExt(name) {
   const i = name.lastIndexOf('.');
@@ -21,85 +36,220 @@ function formatBytes(n) {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-// ------------------------------------------------ Health Check
-async function checkHealth() {
+function addLog(msg, level = 'info') {
+  const list = $('logList');
+  const row = document.createElement('div');
+  row.className = `log-row ${level}`;
+  const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  row.innerHTML = `<span class="log-dot">●</span><span>[${ts}] ${msg}</span>`;
+  list.prepend(row);
+}
+
+// ------------------------------------------------ Navigation
+function switchView(viewId) {
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  const target = $(`view-${viewId}`);
+  if (target) target.classList.add('active');
+
+  document.querySelectorAll('.nav-pill, .side-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === viewId);
+  });
+
+  if (viewId === 'history') loadHistory();
+  if (viewId === 'presets') renderPresets();
+  if (viewId === 'batch') renderBatchView();
+}
+
+document.querySelectorAll('[data-view]').forEach((btn) => {
+  btn.addEventListener('click', () => switchView(btn.dataset.view));
+});
+
+// ------------------------------------------------ Engine Health & Capabilities
+async function initEngine() {
   const pill = $('engineStatus');
   try {
-    const r = await fetch('/api/health');
-    const d = await r.json();
-    if (d.cliExists) {
-      pill.textContent = 'ZigZag Engine Ready (v0.1.28)';
+    const [hRes, cRes] = await Promise.all([fetch('/api/health'), fetch('/api/capabilities')]);
+    const health = await hRes.json();
+    const caps = await cRes.json();
+    state.capabilities = caps;
+    state.studioAvailable = Boolean(health.studioExists);
+
+    if (health.cliExists) {
       pill.className = 'status-pill ok';
+      pill.innerHTML = `<span class="dot"></span><span>Engine Ready ${caps.version || 'v0.1.28'}</span>`;
     } else {
-      pill.textContent = 'ZigZag CLI Missing';
       pill.className = 'status-pill err';
+      pill.innerHTML = `<span class="dot"></span><span>ZigZag CLI Missing</span>`;
     }
-    if (!d.studioExists) {
+
+    if (!state.studioAvailable) {
       $('openStudioBtn').classList.add('hidden');
     }
-  } catch {
-    pill.textContent = 'Server Offline';
+
+    populateMachinesAndFabrics();
+    addLog(`Loaded ${caps.machines.length} machines and ${caps.fabrics.length} fabric presets from ZigZag.`, 'ok');
+  } catch (err) {
     pill.className = 'status-pill err';
+    pill.innerHTML = `<span class="dot"></span><span>Server Offline</span>`;
+    addLog(`Failed to connect to engine: ${err.message}`, 'err');
   }
 }
 
-// ------------------------------------------------ File Upload & Queue
+function populateMachinesAndFabrics() {
+  const mSel = $('machine');
+  const fSel = $('fabric');
+  mSel.innerHTML = '';
+  fSel.innerHTML = '';
+
+  const machines = state.capabilities.machines || [];
+  // Put commercial DST machines first for convenience
+  const sorted = [...machines].sort((a, b) => {
+    if (a.id === 'commercial-dst') return -1;
+    if (b.id === 'commercial-dst') return 1;
+    if (a.format === 'dst' && b.format !== 'dst') return -1;
+    if (b.format === 'dst' && a.format !== 'dst') return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  for (const m of sorted) {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = `${m.name} (.${m.format.toUpperCase()})`;
+    if (m.id === 'commercial-dst') opt.selected = true;
+    mSel.appendChild(opt);
+  }
+  $('machineCountTag').textContent = `${sorted.length} machines`;
+
+  for (const f of state.capabilities.fabrics || []) {
+    const opt = document.createElement('option');
+    opt.value = f.id;
+    opt.textContent = f.name;
+    if (f.id === 'standard') opt.selected = true;
+    fSel.appendChild(opt);
+  }
+
+  updateHoopsForMachine();
+}
+
+function updateHoopsForMachine(preferredHoop) {
+  const mId = $('machine').value;
+  const machine = (state.capabilities.machines || []).find((m) => m.id === mId);
+  const hSel = $('hoopPreset');
+  const prev = preferredHoop || hSel.value;
+  hSel.innerHTML = '';
+
+  const hoops = machine && machine.hoops.length > 0
+    ? machine.hoops
+    : ['100x100', '130x180', '200x200', '200x300', '300x400'];
+
+  for (const h of hoops) {
+    const opt = document.createElement('option');
+    opt.value = h;
+    opt.textContent = `${h.replace('x', ' × ')} mm`;
+    hSel.appendChild(opt);
+  }
+  const customOpt = document.createElement('option');
+  customOpt.value = 'custom';
+  customOpt.textContent = 'Custom W×H mm…';
+  hSel.appendChild(customOpt);
+
+  if (prev && hoops.includes(prev)) {
+    hSel.value = prev;
+    $('customHoopField').classList.add('hidden');
+  } else if (preferredHoop && preferredHoop !== 'custom') {
+    hSel.value = 'custom';
+    $('customHoop').value = preferredHoop;
+    $('customHoopField').classList.remove('hidden');
+  } else if (hoops.includes('100x100')) {
+    hSel.value = '100x100';
+    $('customHoopField').classList.add('hidden');
+  }
+}
+
+$('machine').addEventListener('change', () => updateHoopsForMachine());
+$('hoopPreset').addEventListener('change', () => {
+  $('customHoopField').classList.toggle('hidden', $('hoopPreset').value !== 'custom');
+});
+
+// ------------------------------------------------ File Upload & Preview
 function addFiles(fileList) {
   for (const f of fileList) {
     state.files.push(f);
+    if (RASTER_EXT.has(getExt(f.name))) {
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = () => {
+        state.fileMeta.set(f, { thumbUrl: url, width: img.naturalWidth, height: img.naturalHeight, img });
+        if (state.files[0] === f) {
+          state.previewImgObj = img;
+          updateOriginalPreview();
+        }
+        renderQueue();
+      };
+      img.src = url;
+    } else {
+      state.fileMeta.set(f, { thumbUrl: null, width: null, height: null, img: null });
+    }
   }
+  addLog(`Loaded ${fileList.length} file(s): ${[...fileList].map((f) => f.name).join(', ')}`, 'ok');
   renderQueue();
-  loadFirstRasterPreview();
 }
 
 function renderQueue() {
-  const box = $('queueBox');
   const list = $('queueList');
   $('queueCount').textContent = state.files.length;
   $('convertBtn').disabled = state.files.length === 0;
+
   if (state.files.length === 0) {
-    box.classList.add('hidden');
-    $('preprocessPreviewRow').classList.add('hidden');
+    $('selectedEmpty').classList.remove('hidden');
+    list.classList.add('hidden');
     state.previewImgObj = null;
     return;
   }
-  box.classList.remove('hidden');
+  $('selectedEmpty').classList.add('hidden');
+  list.classList.remove('hidden');
   list.innerHTML = '';
+
   state.files.forEach((f, idx) => {
-    const div = document.createElement('div');
-    div.className = 'queue-item';
-    div.innerHTML = `<span>${f.name}</span><span class="tag">${formatBytes(f.size)} <button type="button" class="btn-link" data-idx="${idx}">✕</button></span>`;
-    list.appendChild(div);
-  });
-  list.querySelectorAll('button[data-idx]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.files.splice(Number(btn.dataset.idx), 1);
+    const meta = state.fileMeta.get(f) || {};
+    const dims = meta.width ? ` · ${meta.width} × ${meta.height} px` : '';
+    const row = document.createElement('div');
+    row.className = 'sel-row';
+    row.innerHTML = `
+      <div class="sel-left">
+        ${meta.thumbUrl ? `<img class="sel-thumb" src="${meta.thumbUrl}" alt="" />` : '<div class="sel-thumb" style="display:grid;place-items:center;">🧵</div>'}
+        <div style="min-width:0;">
+          <div class="sel-name">${f.name}</div>
+          <div class="sel-meta">${formatBytes(f.size)}${dims}</div>
+        </div>
+      </div>
+      <button type="button" class="btn-danger-link" data-rm="${idx}">✕</button>
+    `;
+    row.querySelector('[data-rm]').addEventListener('click', () => {
+      state.files.splice(idx, 1);
       renderQueue();
-      loadFirstRasterPreview();
     });
+    list.appendChild(row);
+  });
+}
+
+function renderBatchView() {
+  const box = $('batchList');
+  if (state.files.length === 0) {
+    box.innerHTML = '<p class="muted">No files in queue. Drop multiple files in the Converter tab first.</p>';
+    return;
+  }
+  box.innerHTML = '';
+  state.files.forEach((f) => {
+    const row = document.createElement('div');
+    row.className = 'sel-row';
+    row.innerHTML = `<span>${f.name}</span><span class="muted">${formatBytes(f.size)}</span>`;
+    box.appendChild(row);
   });
 }
 
 // ------------------------------------------------ In-Browser Image Pre-Processing
-function loadFirstRasterPreview() {
-  const firstRaster = state.files.find((f) => RASTER_EXT.has(getExt(f.name)));
-  if (!firstRaster) {
-    $('preprocessPreviewRow').classList.add('hidden');
-    state.previewImgObj = null;
-    return;
-  }
-  const url = URL.createObjectURL(firstRaster);
-  const img = new Image();
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    state.previewImgObj = img;
-    $('preprocessPreviewRow').classList.remove('hidden');
-    updatePreprocessPreview();
-  };
-  img.src = url;
-}
-
-function processImageToCanvas(img, maxDim = 1024) {
+function processImageToCanvas(img, maxDim = 1200) {
   let w = img.naturalWidth || img.width;
   let h = img.naturalHeight || img.height;
   if (w > maxDim || h > maxDim) {
@@ -108,15 +258,14 @@ function processImageToCanvas(img, maxDim = 1024) {
     h = Math.max(1, Math.round(h * scale));
   }
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = w; c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0, w, h);
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
-  // 1. Contrast
+  // Contrast
   const contrastPct = Number($('contrast').value);
   if (contrastPct !== 0) {
     const factor = (259 * (contrastPct * 2.55 + 255)) / (255 * (259 - contrastPct * 2.55));
@@ -127,28 +276,21 @@ function processImageToCanvas(img, maxDim = 1024) {
     }
   }
 
-  // 2. Auto Background Removal (border flood-fill from 4 corners)
+  // Auto Remove Solid Background (corner flood-fill)
   if ($('removeBg').checked) {
     const tol = Number($('bgTol').value) * 2.2;
     const tolSq = tol * tol;
     const visited = new Uint8Array(w * h);
     const corners = [0, w - 1, (h - 1) * w, h * w - 1];
-
-    // Average corner color as background reference
     let br = 0, bg = 0, bb = 0, cnt = 0;
     for (const idx of corners) {
       const p = idx * 4;
-      if (data[p + 3] > 20) {
-        br += data[p]; bg += data[p + 1]; bb += data[p + 2]; cnt++;
-      }
+      if (data[p + 3] > 20) { br += data[p]; bg += data[p + 1]; bb += data[p + 2]; cnt++; }
     }
     if (cnt > 0) {
       br /= cnt; bg /= cnt; bb /= cnt;
       const queue = [];
-      for (const idx of corners) {
-        visited[idx] = 1;
-        queue.push(idx);
-      }
+      for (const idx of corners) { visited[idx] = 1; queue.push(idx); }
       let head = 0;
       while (head < queue.length) {
         const cur = queue[head++];
@@ -166,10 +308,9 @@ function processImageToCanvas(img, maxDim = 1024) {
     }
   }
 
-  // 3. Color Simplification (uniform posterize / k-means lite for clean thread count)
+  // Color simplification (k-means thread reduction)
   const maxColors = Number($('maxColors').value);
   if (maxColors >= 2) {
-    // Simple fast k-means on sampled opaque pixels
     const samples = [];
     const step = Math.max(1, Math.floor((w * h) / 4000));
     for (let i = 0; i < w * h; i += step) {
@@ -178,16 +319,13 @@ function processImageToCanvas(img, maxDim = 1024) {
     }
     if (samples.length > maxColors) {
       const centers = [];
-      for (let k = 0; k < maxColors; k++) {
-        centers.push([...samples[Math.floor((k * samples.length) / maxColors)]]);
-      }
+      for (let k = 0; k < maxColors; k++) centers.push([...samples[Math.floor((k * samples.length) / maxColors)]]);
       for (let iter = 0; iter < 6; iter++) {
         const sums = Array.from({ length: maxColors }, () => [0, 0, 0, 0]);
         for (const s of samples) {
           let best = 0, bestD = Infinity;
           for (let k = 0; k < maxColors; k++) {
-            const dr = s[0] - centers[k][0], dg = s[1] - centers[k][1], db = s[2] - centers[k][2];
-            const d = dr * dr + dg * dg + db * db;
+            const d = (s[0] - centers[k][0]) ** 2 + (s[1] - centers[k][1]) ** 2 + (s[2] - centers[k][2]) ** 2;
             if (d < bestD) { bestD = d; best = k; }
           }
           sums[best][0] += s[0]; sums[best][1] += s[1]; sums[best][2] += s[2]; sums[best][3]++;
@@ -204,8 +342,7 @@ function processImageToCanvas(img, maxDim = 1024) {
         if (data[i + 3] < 128) { data[i + 3] = 0; continue; }
         let best = 0, bestD = Infinity;
         for (let k = 0; k < maxColors; k++) {
-          const dr = data[i] - centers[k][0], dg = data[i + 1] - centers[k][1], db = data[i + 2] - centers[k][2];
-          const d = dr * dr + dg * dg + db * db;
+          const d = (data[i] - centers[k][0]) ** 2 + (data[i + 1] - centers[k][1]) ** 2 + (data[i + 2] - centers[k][2]) ** 2;
           if (d < bestD) { bestD = d; best = k; }
         }
         data[i] = Math.round(centers[best][0]);
@@ -220,25 +357,48 @@ function processImageToCanvas(img, maxDim = 1024) {
   return c;
 }
 
-function updatePreprocessPreview() {
+function updateOriginalPreview() {
   if (!state.previewImgObj) return;
-  const img = state.previewImgObj;
-  const origC = $('origCanvas');
-  const scale = Math.min(1, 220 / Math.max(img.width, img.height));
-  origC.width = Math.max(1, Math.round(img.width * scale));
-  origC.height = Math.max(1, Math.round(img.height * scale));
-  origC.getContext('2d').drawImage(img, 0, 0, origC.width, origC.height);
+  if (state.previewMode === 'original' || !state.currentJob) {
+    $('stageEmpty').classList.add('hidden');
+    $('stageFrame').classList.remove('hidden');
+    $('previewImg').classList.add('hidden');
+    const c = $('preparedCanvas');
+    c.classList.remove('hidden');
+    const useProc = $('enablePreprocess').checked &&
+      ($('removeBg').checked || Number($('maxColors').value) >= 2 || Number($('contrast').value) !== 0);
+    const out = useProc ? processImageToCanvas(state.previewImgObj, 640) : (() => {
+      const tmp = document.createElement('canvas');
+      tmp.width = state.previewImgObj.naturalWidth;
+      tmp.height = state.previewImgObj.naturalHeight;
+      tmp.getContext('2d').drawImage(state.previewImgObj, 0, 0);
+      return tmp;
+    })();
+    c.width = out.width; c.height = out.height;
+    c.getContext('2d').drawImage(out, 0, 0);
+    c.style.transform = `scale(${state.zoom})`;
+  }
+}
 
-  const procC = $('procCanvas');
-  if ($('enablePreprocess').checked && ($('removeBg').checked || Number($('maxColors').value) >= 2 || Number($('contrast').value) !== 0)) {
-    const out = processImageToCanvas(img, 220);
-    procC.width = out.width;
-    procC.height = out.height;
-    procC.getContext('2d').drawImage(out, 0, 0);
-  } else {
-    procC.width = origC.width;
-    procC.height = origC.height;
-    procC.getContext('2d').drawImage(origC, 0, 0);
+function setPreviewMode(mode) {
+  state.previewMode = mode;
+  $('modeOriginalBtn').classList.toggle('active', mode === 'original');
+  $('modeEmbroideryBtn').classList.toggle('active', mode === 'embroidery');
+  if (mode === 'original') {
+    if (state.previewImgObj) {
+      updateOriginalPreview();
+    } else if (state.currentJob?.files?.input) {
+      $('preparedCanvas').classList.add('hidden');
+      $('previewImg').classList.remove('hidden');
+      $('previewImg').src = state.currentJob.files.input;
+    }
+  } else if (state.currentJob?.files?.preview) {
+    $('stageEmpty').classList.add('hidden');
+    $('stageFrame').classList.remove('hidden');
+    $('preparedCanvas').classList.add('hidden');
+    $('previewImg').classList.remove('hidden');
+    $('previewImg').src = `${state.currentJob.files.preview}?t=${Date.now()}`;
+    $('previewImg').style.transform = `scale(${state.zoom})`;
   }
 }
 
@@ -255,7 +415,6 @@ function fileToDataUrl(file) {
       reader.readAsDataURL(file);
     });
   }
-
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -276,6 +435,7 @@ function collectOptions() {
     machine: $('machine').value,
     hoop: hoopPreset === 'custom' ? $('customHoop').value.trim() : hoopPreset,
     fabric: $('fabric').value,
+    fillStyle: $('fillStyle').value,
     hat: $('hatMode').checked,
     overSewn: $('overSewn').checked,
     keepOverlaps: $('keepOverlaps').checked,
@@ -284,27 +444,43 @@ function collectOptions() {
     spacing: $('spacing').value,
     maxStitch: $('maxStitch').value,
     fillAngle: $('fillAngle').value,
+    fillUnderlay: $('fillUnderlay').value,
+    satinUnderlay: $('satinUnderlay').value,
     minStitch: $('minStitch').value,
     lock: $('lockStyle').value,
-    underlay: $('underlay').checked,
+    stagger: $('stagger').value,
+    satinSplit: $('satinSplit').value,
+    spm: $('machineSpm').value,
     multiSizes: $('multiSizes').value.trim(),
   };
 }
 
-// ------------------------------------------------ Convert Action
+function collectShopLimits() {
+  return {
+    enabled: $('enableShopLimits').checked,
+    name: $('limName').value,
+    narrowestSatin: $('limNarrowSatin').value,
+    widestSatin: $('limWideSatin').value,
+    smallestFill: $('limSmallFill').value,
+    longestJump: $('limLongJump').value,
+    thickestThread: $('limThickThread').value,
+    hoopRoom: $('limHoopRoom').value,
+  };
+}
+
+// ------------------------------------------------ Conversion Execution
 async function runConversion() {
   if (state.files.length === 0) return;
-  $('errorBox').classList.add('hidden');
-  $('progressBar').classList.remove('hidden');
+  $('convertingOverlay').classList.remove('hidden');
   $('convertBtn').disabled = true;
 
   const opts = collectOptions();
-  let lastResult = null;
-  const errors = [];
+  const shopLimits = collectShopLimits();
 
   for (let i = 0; i < state.files.length; i++) {
     const f = state.files[i];
-    $('progressText').textContent = `Digitizing ${i + 1}/${state.files.length}: ${f.name}…`;
+    $('convertingText').textContent = `Digitizing ${i + 1}/${state.files.length}: ${f.name}…`;
+    addLog(`Starting digitizing for ${f.name} (${opts.machine}, ${opts.hoop} mm, ${opts.fabric})…`, 'info');
     try {
       const prepared = await fileToDataUrl(f);
       const res = await fetch('/api/convert', {
@@ -314,127 +490,242 @@ async function runConversion() {
           filename: prepared.filename,
           dataUrl: prepared.dataUrl,
           options: opts,
+          shopLimits,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        errors.push(`${f.name}: ${data.details || data.error || 'Failed'}`);
+        addLog(`Error on ${f.name}: ${data.details || data.error}`, 'err');
       } else {
-        lastResult = data.result;
-        showResult(lastResult);
+        const job = data.result;
+        showResult(job);
+        addLog(`Completed ${job.files.dstName} in ${job.durationSec}s — ${job.stats.stitches.toLocaleString()} stitches, ${job.stats.colorCount} colors.`, 'ok');
+        if (!job.checkPassed && job.checkText) {
+          addLog(`Quality check notes: ${job.checkText.split('\n')[0]}`, 'warn');
+        }
       }
     } catch (err) {
-      errors.push(`${f.name}: ${err.message}`);
+      addLog(`Network/conversion error on ${f.name}: ${err.message}`, 'err');
     }
   }
 
-  $('progressBar').classList.add('hidden');
+  $('convertingOverlay').classList.add('hidden');
   $('convertBtn').disabled = state.files.length === 0;
-
-  if (errors.length > 0) {
-    $('errorBox').textContent = errors.join('\n');
-    $('errorBox').classList.remove('hidden');
-  }
-  await loadHistory();
 }
 
-// ------------------------------------------------ Display Result
 function showResult(job) {
   state.currentJob = job;
   state.zoom = 1;
-  $('resultEmpty').classList.add('hidden');
-  $('resultView').classList.remove('hidden');
+  $('zoomLabel').textContent = '100%';
+  setPreviewMode('embroidery');
 
-  $('resTitle').textContent = job.files.dstName;
-  $('resSub').textContent = `${job.originalName} · ${formatBytes(job.dstSizeBytes)} · Hoop ${job.options?.hoop || 'default'} · ${job.options?.fabric || 'standard'}`;
-
-  const img = $('stitchPreviewImg');
-  img.src = `${job.files.preview}?t=${Date.now()}`;
-  img.style.transform = 'scale(1)';
-
-  $('dlDst').href = `${job.files.dst}?download=1`;
-  $('dlDst').download = job.files.dstName;
-
-  if (job.files.allZip) {
-    $('dlAllZip').href = `${job.files.allZip}?download=1`;
-    $('dlAllZip').download = job.files.allZipName;
-    $('dlAllZip').classList.remove('hidden');
-  } else {
-    $('dlAllZip').classList.add('hidden');
-  }
+  // Downloads
+  const enableLink = (el, href, dlName) => {
+    if (href) {
+      el.href = `${href}${dlName ? '?download=1' : ''}`;
+      if (dlName) el.download = dlName;
+      el.classList.remove('disabled', 'hidden');
+    } else {
+      el.classList.add('disabled');
+    }
+  };
+  enableLink($('dlDst'), job.files.dst, job.files.dstName);
+  enableLink($('dlAllZip'), job.files.allZip, job.files.allZipName);
+  enableLink($('dlSvg'), job.files.svg, job.files.svgName);
+  enableLink($('openWorksheet'), job.files.worksheet, null);
 
   if (job.files.sizesZip) {
-    $('dlSizesZip').href = `${job.files.sizesZip}?download=1`;
-    $('dlSizesZip').download = job.files.sizesZipName;
-    $('dlSizesZip').classList.remove('hidden');
+    enableLink($('dlSizesZip'), job.files.sizesZip, job.files.sizesZipName);
   } else {
     $('dlSizesZip').classList.add('hidden');
   }
+  $('openStudioBtn').disabled = !state.studioAvailable;
 
-  if (job.files.svg) {
-    $('dlSvg').href = `${job.files.svg}?download=1`;
-    $('dlSvg').download = job.files.svgName;
-    $('dlSvg').classList.remove('hidden');
+  // Radial gauge + Stitch Statistics
+  const st = job.stats || {};
+  const stitches = st.stitches || 0;
+  $('statStitches').textContent = stitches.toLocaleString();
+  const pct = Math.min(1, stitches / 25000);
+  $('gaugeArc').style.strokeDashoffset = String(Math.round(314 * (1 - Math.max(0.08, pct))));
+
+  const qb = $('qualityBadge');
+  qb.classList.remove('hidden', 'ok', 'warn');
+  qb.classList.add(job.checkPassed ? 'ok' : 'warn');
+  qb.textContent = job.checkPassed ? '✓' : '!';
+  qb.title = job.checkPassed ? 'All stitch checks passed' : (job.checkText || 'Check warnings in Logs tab');
+
+  $('statFabric').textContent = st.fabric || job.options?.fabric || 'Standard';
+  $('statDensity').textContent = job.options?.spacing ? `${job.options.spacing} mm` : 'Auto';
+  $('statColors').textContent = st.colorCount ?? '—';
+  $('statSize').textContent = st.widthMm ? `${st.widthMm} × ${st.heightMm} mm` : '—';
+  $('statTrims').textContent = st.trims ?? '—';
+  $('statTime').textContent = st.estMinutes ? `~ ${st.estMinutes} min` : '—';
+
+  // Color Palette swatches
+  const swBox = $('colorSwatches');
+  swBox.innerHTML = '';
+  if (st.colors && st.colors.length > 0) {
+    for (const c of st.colors) {
+      const dot = document.createElement('span');
+      dot.className = 'swatch';
+      dot.style.background = c.hex;
+      const share = stitches ? Math.round((c.stitches / stitches) * 100) : 0;
+      dot.title = `Color ${c.index}: ${c.hex} (${c.stitches.toLocaleString()} stitches, ${share}%)`;
+      swBox.appendChild(dot);
+    }
   } else {
-    $('dlSvg').classList.add('hidden');
+    swBox.innerHTML = '<span class="muted">No color breakdown</span>';
   }
 
-  $('openWorksheet').href = job.files.worksheet;
-  $('resInfo').textContent = job.infoText || job.convertLog || 'No stitch diagnostics returned.';
+  if (job.files.input && /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(job.files.input)) {
+    $('miniThumb').src = job.files.input;
+    $('miniThumb').classList.remove('hidden');
+  } else {
+    $('miniThumb').classList.add('hidden');
+  }
+
+  $('fullDiagOutput').textContent =
+    `=== FILE: ${job.files.dstName} (${formatBytes(job.dstSizeBytes)}) ===\n\n` +
+    `--- ZIGZAG INFO ---\n${job.infoText || '(none)'}\n\n` +
+    `--- ZIGZAG QUALITY CHECK (${job.checkPassed ? 'PASSED' : 'WARNINGS'}) ---\n${job.checkText || 'No issues detected.'}`;
 }
 
-// ------------------------------------------------ History
+// ------------------------------------------------ History & Presets
 async function loadHistory() {
-  const list = $('historyList');
+  const grid = $('historyGrid');
+  grid.innerHTML = '<p class="muted">Loading history…</p>';
   try {
     const res = await fetch('/api/history');
     const data = await res.json();
     if (!data.items || data.items.length === 0) {
-      list.innerHTML = '<p class="muted">No conversions yet.</p>';
+      grid.innerHTML = '<p class="muted">No conversions yet.</p>';
       return;
     }
-    list.innerHTML = '';
+    grid.innerHTML = '';
     for (const item of data.items) {
-      const row = document.createElement('div');
-      row.className = 'history-item';
-      const when = new Date(item.createdAt).toLocaleString();
-      row.innerHTML = `
-        <div class="history-left">
-          <img class="history-thumb" src="${item.files.preview}" alt="" />
-          <div class="history-meta">
-            <div class="history-name">${item.files.dstName}</div>
-            <div class="history-sub">${when} · ${formatBytes(item.dstSizeBytes)}</div>
-          </div>
-        </div>
-        <div class="history-actions">
-          <a class="btn btn-small" href="${item.files.dst}?download=1" download="${item.files.dstName}">.DST</a>
-          <button type="button" class="btn btn-small del-btn">🗑</button>
+      const card = document.createElement('div');
+      card.className = 'hist-card';
+      const st = item.stats || {};
+      card.innerHTML = `
+        <img class="hist-img" src="${item.files.preview}" alt="" />
+        <div class="preset-name">${item.files.dstName}</div>
+        <div class="preset-desc">${(st.stitches || 0).toLocaleString()} stitches · ${st.colorCount || '?'} colors · ${formatBytes(item.dstSizeBytes)}</div>
+        <div style="margin-top:8px; display:flex; gap:8px;">
+          <a class="act-btn act-primary" style="padding:5px 12px; font-size:11px;" href="${item.files.dst}?download=1" download="${item.files.dstName}">⬇ DST</a>
+          <button type="button" class="act-btn del-btn" style="padding:5px 10px; font-size:11px;">🗑</button>
         </div>
       `;
-      row.addEventListener('click', (e) => {
+      card.addEventListener('click', (e) => {
         if (e.target.closest('a') || e.target.closest('.del-btn')) return;
         showResult(item);
+        switchView('converter');
       });
-      row.querySelector('.del-btn').addEventListener('click', async () => {
+      card.querySelector('.del-btn').addEventListener('click', async () => {
         await fetch(`/api/history/${item.jobId}`, { method: 'DELETE' });
         loadHistory();
       });
-      list.appendChild(row);
+      grid.appendChild(card);
     }
   } catch {
-    list.innerHTML = '<p class="muted">Could not load history.</p>';
+    grid.innerHTML = '<p class="muted">Failed to load history.</p>';
   }
 }
 
-// ------------------------------------------------ Wire UI Events
+function getSavedPresets() {
+  try { return JSON.parse(localStorage.getItem('zigzag_custom_presets') || '[]'); } catch { return []; }
+}
+
+function applyPreset(p) {
+  const o = p.opts || {};
+  if (o.machine) { $('machine').value = o.machine; updateHoopsForMachine(o.hoop); }
+  if (o.fabric) $('fabric').value = o.fabric;
+  if (o.fillStyle) $('fillStyle').value = o.fillStyle;
+  $('hatMode').checked = Boolean(o.hat);
+  $('overSewn').checked = Boolean(o.overSewn);
+  if (o.pullComp !== undefined) $('pullComp').value = o.pullComp;
+  if (o.fillUnderlay !== undefined) $('fillUnderlay').value = o.fillUnderlay;
+  if (o.maxColors !== undefined) {
+    $('maxColors').value = o.maxColors;
+    $('colorsLabel').textContent = o.maxColors < 2 ? 'Off' : `${o.maxColors} colors`;
+    $('colorsBadge').textContent = o.maxColors;
+  }
+  addLog(`Applied preset: ${p.name}`, 'ok');
+  switchView('converter');
+}
+
+function renderPresets() {
+  const grid = $('presetsGrid');
+  grid.innerHTML = '';
+  const all = [...BUILTIN_PRESETS, ...getSavedPresets()];
+  for (const p of all) {
+    const card = document.createElement('div');
+    card.className = 'preset-card';
+    card.innerHTML = `<div class="preset-name">☆ ${p.name}</div><div class="preset-desc">${p.desc}</div>`;
+    card.addEventListener('click', () => applyPreset(p));
+    grid.appendChild(card);
+  }
+}
+
+$('savePresetBtn').addEventListener('click', () => {
+  const name = prompt('Name your custom preset (e.g. "My Tajima Left Chest"):');
+  if (!name) return;
+  const opts = collectOptions();
+  const list = getSavedPresets();
+  list.push({ name, desc: `${opts.hoop} mm · ${opts.machine} · ${opts.fabric} · ${opts.fillStyle}`, opts });
+  localStorage.setItem('zigzag_custom_presets', JSON.stringify(list));
+  renderPresets();
+  addLog(`Saved custom preset "${name}".`, 'ok');
+});
+
+// ------------------------------------------------ Shop Limits Persistence
+function loadShopLimits() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('zigzag_shop_limits') || 'null');
+    if (!saved) return;
+    $('enableShopLimits').checked = Boolean(saved.enabled);
+    if (saved.name) $('limName').value = saved.name;
+    if (saved.narrowestSatin) $('limNarrowSatin').value = saved.narrowestSatin;
+    if (saved.widestSatin) $('limWideSatin').value = saved.widestSatin;
+    if (saved.smallestFill) $('limSmallFill').value = saved.smallestFill;
+    if (saved.longestJump) $('limLongJump').value = saved.longestJump;
+    if (saved.thickestThread) $('limThickThread').value = saved.thickestThread;
+    if (saved.hoopRoom) $('limHoopRoom').value = saved.hoopRoom;
+  } catch {}
+}
+
+$('saveLimitsBtn').addEventListener('click', () => {
+  localStorage.setItem('zigzag_shop_limits', JSON.stringify(collectShopLimits()));
+  addLog('Saved Shop Stitch Limits.', 'ok');
+});
+
+$('exportLimitsBtn').addEventListener('click', () => {
+  const lim = collectShopLimits();
+  const doc = {
+    format: 'stitch-limits', version: 1, name: lim.name, units: 'mm',
+    limits: {
+      narrowest_satin: Number(lim.narrowestSatin),
+      widest_satin: Number(lim.widestSatin),
+      smallest_fill: Number(lim.smallestFill),
+      longest_jump: Number(lim.longestJump),
+      thickest_thread: Number(lim.thickestThread),
+      hoop_room: Number(lim.hoopRoom),
+    },
+  };
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'stitch-limits.json';
+  a.click();
+});
+
+// ------------------------------------------------ Wire Events
 const dz = $('dropzone');
 $('browseBtn').addEventListener('click', (e) => { e.stopPropagation(); $('fileInput').click(); });
 dz.addEventListener('click', () => $('fileInput').click());
 dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
 dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
 dz.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dz.classList.remove('dragover');
+  e.preventDefault(); dz.classList.remove('dragover');
   if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
 });
 $('fileInput').addEventListener('change', (e) => {
@@ -442,36 +733,36 @@ $('fileInput').addEventListener('change', (e) => {
   e.target.value = '';
 });
 $('clearQueueBtn').addEventListener('click', () => { state.files = []; renderQueue(); });
+$('clearLogBtn').addEventListener('click', () => { $('logList').innerHTML = ''; });
 
-$('hoopPreset').addEventListener('change', () => {
-  $('customHoopField').classList.toggle('hidden', $('hoopPreset').value !== 'custom');
-});
-
-for (const id of ['enablePreprocess', 'removeBg', 'bgTol', 'maxColors', 'contrast']) {
+for (const id of ['enablePreprocess', 'removeBg', 'maxColors', 'contrast', 'bgTol']) {
   $(id).addEventListener('input', () => {
-    $('bgTolVal').textContent = $('bgTol').value;
     const mc = Number($('maxColors').value);
-    $('colorsVal').textContent = mc < 2 ? 'Off' : `${mc} threads`;
-    $('contrastVal').textContent = $('contrast').value;
-    updatePreprocessPreview();
+    $('colorsLabel').textContent = mc < 2 ? 'Off' : `${mc} colors`;
+    $('colorsBadge').textContent = mc;
+    $('contrastLabel').textContent = `${$('contrast').value}%`;
+    $('contrastBadge').textContent = `${$('contrast').value}%`;
+    $('bgTolLabel').textContent = $('bgTol').value;
+    $('bgTolBadge').textContent = $('bgTol').value;
+    updateOriginalPreview();
   });
 }
 
-$('convertBtn').addEventListener('click', runConversion);
-$('refreshHistoryBtn').addEventListener('click', loadHistory);
+$('modeOriginalBtn').addEventListener('click', () => setPreviewMode('original'));
+$('modeEmbroideryBtn').addEventListener('click', () => setPreviewMode('embroidery'));
 
-$('zoomInBtn').addEventListener('click', () => {
-  state.zoom = Math.min(4, state.zoom + 0.25);
-  $('stitchPreviewImg').style.transform = `scale(${state.zoom})`;
-});
-$('zoomOutBtn').addEventListener('click', () => {
-  state.zoom = Math.max(0.5, state.zoom - 0.25);
-  $('stitchPreviewImg').style.transform = `scale(${state.zoom})`;
-});
-$('zoomResetBtn').addEventListener('click', () => {
-  state.zoom = 1;
-  $('stitchPreviewImg').style.transform = 'scale(1)';
-});
+const applyZoom = () => {
+  $('zoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
+  $('previewImg').style.transform = `scale(${state.zoom})`;
+  $('preparedCanvas').style.transform = `scale(${state.zoom})`;
+};
+$('zoomInBtn').addEventListener('click', () => { state.zoom = Math.min(4, state.zoom + 0.25); applyZoom(); });
+$('zoomOutBtn').addEventListener('click', () => { state.zoom = Math.max(0.5, state.zoom - 0.25); applyZoom(); });
+$('zoomResetBtn').addEventListener('click', () => { state.zoom = 1; applyZoom(); });
+
+$('convertBtn').addEventListener('click', runConversion);
+$('batchConvertBtn').addEventListener('click', () => { switchView('converter'); runConversion(); });
+$('refreshHistoryBtn').addEventListener('click', loadHistory);
 
 $('openStudioBtn').addEventListener('click', async () => {
   if (!state.currentJob) return;
@@ -481,7 +772,8 @@ $('openStudioBtn').addEventListener('click', async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jobId: state.currentJob.jobId, file }),
   });
+  addLog(`Opened ${file} in ZigZag Studio.`, 'ok');
 });
 
-checkHealth();
-loadHistory();
+loadShopLimits();
+initEngine();

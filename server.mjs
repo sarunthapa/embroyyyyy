@@ -22,6 +22,7 @@ fs.mkdirSync(OUTPUTS_DIR, { recursive: true });
 
 const PORT = Number(process.env.PORT || 4000);
 const HOST = process.env.HOST || '0.0.0.0';
+const MAX_HISTORY = 50;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -74,7 +75,145 @@ function sanitizeBaseName(name) {
   return clean || 'design';
 }
 
-function buildConvertArgs(inputPath, opts) {
+async function runZigZag(args, cwd) {
+  try {
+    const { stdout, stderr } = await execFileAsync(ZIGZAG_CLI, args, {
+      cwd,
+      timeout: 120000,
+      maxBuffer: 20 * 1024 * 1024,
+      windowsHide: true,
+    });
+    return { ok: true, code: 0, stdout, stderr };
+  } catch (err) {
+    return {
+      ok: false,
+      code: typeof err.code === 'number' ? err.code : 1,
+      stdout: err.stdout || '',
+      stderr: err.stderr || err.message || 'Command failed',
+    };
+  }
+}
+
+// ------------------------------------------------ Capabilities Cache (Machines & Fabrics)
+let capabilitiesCache = null;
+
+function parseMachinesOutput(text) {
+  const machines = [];
+  const lines = text.split(/\r?\n/);
+  let current = null;
+  for (const raw of lines) {
+    if (!raw.trim()) continue;
+    if (!/^\s/.test(raw)) {
+      const m = raw.match(/^([a-z0-9-]+)\s+(.+)$/i);
+      if (m) {
+        current = { id: m[1], name: m[2].trim(), hoops: [], format: 'dst', minStitch: null, details: '' };
+        machines.push(current);
+      }
+    } else if (current) {
+      const detail = raw.trim();
+      current.details = current.details ? `${current.details} ${detail}` : detail;
+      const hoopsMatch = detail.match(/hoops?\s+([^;]+)/i);
+      if (hoopsMatch) {
+        const found = hoopsMatch[1].match(/\d+x\d+/gi);
+        if (found) current.hoops = found;
+      }
+      const fmtMatch = detail.match(/reads\s+\.([a-z0-9]+)/i);
+      if (fmtMatch) current.format = fmtMatch[1].toLowerCase();
+      const minMatch = detail.match(/min stitch\s+([\d.]+)\s*mm/i);
+      if (minMatch) current.minStitch = Number(minMatch[1]);
+    }
+  }
+  return machines;
+}
+
+function parseFabricsOutput(text) {
+  const fabrics = [];
+  const lines = text.split(/\r?\n/);
+  let current = null;
+  for (const raw of lines) {
+    if (!raw.trim()) continue;
+    if (!/^\s/.test(raw)) {
+      const m = raw.match(/^([a-z0-9-]+)\s+(.+)$/i);
+      if (m) {
+        current = { id: m[1], name: m[2].trim(), description: '' };
+        fabrics.push(current);
+      }
+    } else if (current) {
+      current.description = current.description
+        ? `${current.description} ${raw.trim()}`
+        : raw.trim();
+    }
+  }
+  return fabrics;
+}
+
+async function getCapabilities() {
+  if (capabilitiesCache) return capabilitiesCache;
+  if (!fs.existsSync(ZIGZAG_CLI)) {
+    return { version: 'unknown', machines: [], fabrics: [] };
+  }
+  const [verRes, machRes, fabRes] = await Promise.all([
+    runZigZag(['--version'], __dirname),
+    runZigZag(['machines'], __dirname),
+    runZigZag(['fabrics'], __dirname),
+  ]);
+  capabilitiesCache = {
+    version: (verRes.stdout || '0.1.28').trim(),
+    machines: parseMachinesOutput(machRes.stdout || ''),
+    fabrics: parseFabricsOutput(fabRes.stdout || ''),
+  };
+  return capabilitiesCache;
+}
+
+// ------------------------------------------------ Parse `zigzag info` into structured stats
+function parseInfoText(text, spm = 800) {
+  const stats = {
+    fabric: '',
+    minStitchMm: null,
+    widthMm: null,
+    heightMm: null,
+    stitches: 0,
+    colorCount: 0,
+    trims: 0,
+    estMinutes: 0,
+    colors: [],
+  };
+  if (!text) return stats;
+
+  const fabMatch = text.match(/fabric:\s*([^,\n]+?)(?:,\s*min stitch\s*([\d.]+)\s*mm)?(?:\r?\n|$)/i);
+  if (fabMatch) {
+    stats.fabric = fabMatch[1].trim();
+    if (fabMatch[2]) stats.minStitchMm = Number(fabMatch[2]);
+  }
+  const summaryMatch = text.match(/([\d.]+)\s*[×x]\s*([\d.]+)\s*mm,\s*(\d+)\s*stitches?,\s*(\d+)\s*colors?(?:,\s*(\d+)\s*trims?)?/i);
+  if (summaryMatch) {
+    stats.widthMm = Number(summaryMatch[1]);
+    stats.heightMm = Number(summaryMatch[2]);
+    stats.stitches = Number(summaryMatch[3]);
+    stats.colorCount = Number(summaryMatch[4]);
+    stats.trims = summaryMatch[5] ? Number(summaryMatch[5]) : 0;
+  }
+
+  const colorRegex = /color\s+(\d+):\s*(#[0-9a-fA-F]{6})\s*,\s*(\d+)\s*stitches?/gi;
+  let cm;
+  while ((cm = colorRegex.exec(text)) !== null) {
+    stats.colors.push({
+      index: Number(cm[1]),
+      hex: cm[2].toLowerCase(),
+      stitches: Number(cm[3]),
+    });
+  }
+
+  const speed = Math.max(300, Math.min(1500, Number(spm) || 800));
+  const stitchSecs = (stats.stitches / speed) * 60;
+  const changeSecs = Math.max(0, stats.colorCount - 1) * 8;
+  const trimSecs = stats.trims * 2.5;
+  stats.estMinutes = Math.max(1, Math.round((stitchSecs + changeSecs + trimSecs) / 60));
+
+  return stats;
+}
+
+function buildConvertArgs(inputPath, opts, limitsPath) {
   const args = ['convert', inputPath];
 
   if (opts.hoop && /^\d+(x\d+)?$/i.test(String(opts.hoop).trim())) {
@@ -89,6 +228,7 @@ function buildConvertArgs(inputPath, opts) {
   if (opts.hat) args.push('--hat');
   if (opts.overSewn) args.push('--over-sewn');
   if (opts.keepOverlaps) args.push('--keep-overlaps');
+  if (limitsPath) args.push('--limits', limitsPath);
 
   if (opts.minStitch !== '' && opts.minStitch != null) {
     const ms = Number(opts.minStitch);
@@ -101,6 +241,20 @@ function buildConvertArgs(inputPath, opts) {
   }
 
   const setTokens = [];
+
+  // Fill style presets from ZigZag docs/stitches.md
+  if (opts.fillStyle === 'natural') {
+    setTokens.push('random=30');
+  } else if (opts.fillStyle === 'fur') {
+    setTokens.push('random=75', 'feather=1.5', 'featherside=both');
+  } else if (opts.fillStyle === 'thread-painting') {
+    setTokens.push('random=50', 'feather=2.5', 'featherside=end');
+  } else if (opts.fillStyle === 'contour') {
+    setTokens.push('contour');
+  } else if (opts.fillStyle === 'meander') {
+    setTokens.push('meander');
+  }
+
   if (opts.pullComp !== '' && opts.pullComp != null) {
     const v = Number(opts.pullComp);
     if (!Number.isNaN(v) && v >= 0 && v <= 1.5) setTokens.push(`pc=${v}`);
@@ -117,9 +271,32 @@ function buildConvertArgs(inputPath, opts) {
     const v = Number(opts.fillAngle);
     if (!Number.isNaN(v) && v >= 0 && v <= 360) setTokens.push(`a=${v}`);
   }
+  if (opts.stagger !== '' && opts.stagger != null) {
+    const v = Math.round(Number(opts.stagger));
+    if (!Number.isNaN(v) && v >= 1 && v <= 8) setTokens.push(`stagger=${v}`);
+  }
+  if (opts.randomness !== '' && opts.randomness != null) {
+    const v = Math.round(Number(opts.randomness));
+    if (!Number.isNaN(v) && v >= 0 && v <= 100) setTokens.push(`random=${v}`);
+  }
+  if (opts.feather !== '' && opts.feather != null) {
+    const v = Number(opts.feather);
+    if (!Number.isNaN(v) && v > 0 && v <= 5) setTokens.push(`feather=${v}`);
+  }
+  if (opts.satinSplit !== '' && opts.satinSplit != null) {
+    const v = Number(opts.satinSplit);
+    if (!Number.isNaN(v) && v >= 0 && v <= 15) setTokens.push(`split=${v}`);
+  }
+  if (opts.fillUnderlay && /^(walk\+rows|walk|rows|none)$/.test(opts.fillUnderlay)) {
+    setTokens.push(`fu=${opts.fillUnderlay}`);
+  }
+  if (opts.satinUnderlay && /^(center\+contour\+zigzag|center\+contour|center|contour|zigzag|none)$/.test(opts.satinUnderlay)) {
+    setTokens.push(`ul=${opts.satinUnderlay}`);
+  }
   if (opts.underlay === false) {
     setTokens.push('u=0');
   }
+
   if (setTokens.length > 0) {
     args.push('--set', setTokens.join(' '));
   }
@@ -127,22 +304,30 @@ function buildConvertArgs(inputPath, opts) {
   return args;
 }
 
-async function runZigZag(args, cwd) {
-  try {
-    const { stdout, stderr } = await execFileAsync(ZIGZAG_CLI, args, {
-      cwd,
-      timeout: 120000,
-      maxBuffer: 20 * 1024 * 1024,
-      windowsHide: true,
-    });
-    return { ok: true, stdout, stderr };
-  } catch (err) {
-    return {
-      ok: false,
-      stdout: err.stdout || '',
-      stderr: err.stderr || err.message || 'Conversion failed',
-    };
-  }
+function writeLimitsFile(jobDir, shopLimits) {
+  if (!shopLimits || !shopLimits.enabled) return null;
+  const clamp = (v, lo, hi, fallback) => {
+    const n = Number(v);
+    if (Number.isNaN(n)) return fallback;
+    return Math.max(lo, Math.min(hi, n));
+  };
+  const doc = {
+    format: 'stitch-limits',
+    version: 1,
+    name: String(shopLimits.name || 'Custom Shop Limits').slice(0, 80),
+    units: 'mm',
+    limits: {
+      narrowest_satin: clamp(shopLimits.narrowestSatin, 0, 3, 1),
+      widest_satin: clamp(shopLimits.widestSatin, 3, 15, 7),
+      smallest_fill: clamp(shopLimits.smallestFill, 0, 10, 1.5),
+      longest_jump: clamp(shopLimits.longestJump, 1, 50, 12.1),
+      thickest_thread: clamp(shopLimits.thickestThread, 5, 60, 20),
+      hoop_room: clamp(shopLimits.hoopRoom, 0, 20, 3),
+    },
+  };
+  const p = path.join(jobDir, 'shop-limits.json');
+  fs.writeFileSync(p, JSON.stringify(doc, null, 2));
+  return p;
 }
 
 function listHistory() {
@@ -160,7 +345,18 @@ function listHistory() {
     }
   }
   items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  return items.slice(0, 40);
+  return items;
+}
+
+function pruneOldHistory() {
+  const all = listHistory();
+  if (all.length <= MAX_HISTORY) return;
+  for (const old of all.slice(MAX_HISTORY)) {
+    const dir = path.join(OUTPUTS_DIR, old.jobId);
+    if (fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -169,16 +365,24 @@ const server = http.createServer(async (req, res) => {
     const pathname = decodeURIComponent(url.pathname);
 
     if (req.method === 'GET' && pathname === '/api/health') {
+      const caps = await getCapabilities();
       return sendJson(res, 200, {
         ok: true,
+        version: caps.version,
         cliExists: fs.existsSync(ZIGZAG_CLI),
-        studioExists: fs.existsSync(ZIGZAG_STUDIO),
-        cliPath: ZIGZAG_CLI,
+        studioExists: Boolean(ZIGZAG_STUDIO) && fs.existsSync(ZIGZAG_STUDIO),
+        machineCount: caps.machines.length,
+        fabricCount: caps.fabrics.length,
       });
     }
 
+    if (req.method === 'GET' && pathname === '/api/capabilities') {
+      const caps = await getCapabilities();
+      return sendJson(res, 200, caps);
+    }
+
     if (req.method === 'GET' && pathname === '/api/history') {
-      return sendJson(res, 200, { items: listHistory() });
+      return sendJson(res, 200, { items: listHistory().slice(0, MAX_HISTORY) });
     }
 
     if (req.method === 'DELETE' && pathname.startsWith('/api/history/')) {
@@ -198,7 +402,9 @@ const server = http.createServer(async (req, res) => {
       const safeFile = path.basename(file || '');
       const fullPath = path.join(OUTPUTS_DIR, jobId, safeFile);
       if (!fs.existsSync(fullPath)) return sendJson(res, 404, { error: 'File not found' });
-      if (!fs.existsSync(ZIGZAG_STUDIO)) return sendJson(res, 500, { error: 'ZigZag Studio executable not found' });
+      if (!ZIGZAG_STUDIO || !fs.existsSync(ZIGZAG_STUDIO)) {
+        return sendJson(res, 500, { error: 'ZigZag Studio desktop app is only available on local Windows' });
+      }
       const child = spawn(ZIGZAG_STUDIO, [fullPath], { detached: true, stdio: 'ignore' });
       child.unref();
       return sendJson(res, 200, { ok: true, launched: fullPath });
@@ -208,9 +414,10 @@ const server = http.createServer(async (req, res) => {
       if (!fs.existsSync(ZIGZAG_CLI)) {
         return sendJson(res, 500, { error: `ZigZag CLI not found at ${ZIGZAG_CLI}` });
       }
+      const t0 = Date.now();
       const raw = await readBody(req);
       const payload = JSON.parse(raw.toString('utf8'));
-      const { filename, dataUrl, options = {} } = payload;
+      const { filename, dataUrl, options = {}, shopLimits = null } = payload;
 
       if (!dataUrl || typeof dataUrl !== 'string') {
         return sendJson(res, 400, { error: 'Missing file data' });
@@ -234,6 +441,8 @@ const server = http.createServer(async (req, res) => {
       const inputPath = path.join(jobDir, inputFile);
       fs.writeFileSync(inputPath, fileBuf);
 
+      const limitsPath = writeLimitsFile(jobDir, shopLimits);
+
       const dstFile = `${baseName}.dst`;
       const previewFile = 'preview.png';
       const worksheetFile = 'worksheet.html';
@@ -241,7 +450,7 @@ const server = http.createServer(async (req, res) => {
       const allZipFile = `${baseName}_all_formats.zip`;
       const sizesZipFile = `${baseName}_multi_sizes_dst.zip`;
 
-      const baseArgs = buildConvertArgs(inputPath, options);
+      const baseArgs = buildConvertArgs(inputPath, options, limitsPath);
 
       // 1. Primary conversion: DST + Preview PNG + Worksheet HTML + Traced SVG
       const primaryArgs = [
@@ -259,44 +468,55 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      // 2. All-formats pack ZIP (DST, PES, EXP, JEF, VP3, PEC + README + worksheet + preview)
-      let hasAllZip = false;
+      // 2. All-formats ZIP + Multi-size DST ZIP + Info + Quality Check in parallel
+      const tasks = [];
+
       if (options.generateAllZip !== false) {
-        const allArgs = [...baseArgs, '--all', '-o', path.join(jobDir, allZipFile)];
-        const allRes = await runZigZag(allArgs, jobDir);
-        hasAllZip = allRes.ok && fs.existsSync(path.join(jobDir, allZipFile));
+        tasks.push(runZigZag([...baseArgs, '--all', '-o', path.join(jobDir, allZipFile)], jobDir));
+      } else {
+        tasks.push(Promise.resolve({ ok: false }));
       }
 
-      // 3. Optional multi-size DST pack ZIP
-      let hasSizesZip = false;
       const multiSizes = String(options.multiSizes || '').trim();
       if (multiSizes && /^[\dx,]+$/i.test(multiSizes)) {
-        const sizeArgs = [
-          ...baseArgs,
-          '--sizes', multiSizes,
-          '--size-format', 'dst',
-          '-o', path.join(jobDir, sizesZipFile),
-        ];
-        const sizeRes = await runZigZag(sizeArgs, jobDir);
-        hasSizesZip = sizeRes.ok && fs.existsSync(path.join(jobDir, sizesZipFile));
+        tasks.push(runZigZag([...baseArgs, '--sizes', multiSizes, '--size-format', 'dst', '-o', path.join(jobDir, sizesZipFile)], jobDir));
+      } else {
+        tasks.push(Promise.resolve({ ok: false }));
       }
 
-      // 4. Inspect generated DST with `zigzag info`
-      const infoRes = await runZigZag(['info', path.join(jobDir, dstFile)], jobDir);
+      tasks.push(runZigZag(['info', path.join(jobDir, dstFile)], jobDir));
+
+      const checkArgs = ['check'];
+      if (limitsPath) checkArgs.push('--limits', limitsPath);
+      checkArgs.push(path.join(jobDir, dstFile));
+      tasks.push(runZigZag(checkArgs, jobDir));
+
+      const [allRes, sizeRes, infoRes, checkRes] = await Promise.all(tasks);
+
+      const hasAllZip = allRes.ok && fs.existsSync(path.join(jobDir, allZipFile));
+      const hasSizesZip = sizeRes.ok && fs.existsSync(path.join(jobDir, sizesZipFile));
       const infoText = (infoRes.stdout || infoRes.stderr || '').trim();
+      const checkText = (checkRes.stdout || checkRes.stderr || '').trim();
+      const stats = parseInfoText(infoText, options.spm || 800);
 
       const dstSizeBytes = fs.existsSync(path.join(jobDir, dstFile))
         ? fs.statSync(path.join(jobDir, dstFile)).size
         : 0;
 
+      const durationSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+
       const meta = {
         jobId,
         createdAt: Date.now(),
+        durationSec,
         originalName: filename || inputFile,
         baseName,
         options,
         dstSizeBytes,
+        stats,
         infoText,
+        checkPassed: checkRes.ok,
+        checkText,
         convertLog: (primaryRes.stdout || primaryRes.stderr || '').trim(),
         files: {
           input: `/outputs/${jobId}/${inputFile}`,
@@ -314,6 +534,7 @@ const server = http.createServer(async (req, res) => {
       };
 
       fs.writeFileSync(path.join(jobDir, 'meta.json'), JSON.stringify(meta, null, 2));
+      pruneOldHistory();
       return sendJson(res, 200, { ok: true, result: meta });
     }
 
@@ -351,6 +572,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`DST Embroidery Studio running at http://${HOST}:${PORT}`);
+  console.log(`ZigZag Engine Studio running at http://${HOST}:${PORT}`);
   console.log(`Using ZigZag CLI: ${ZIGZAG_CLI}`);
 });
