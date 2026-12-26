@@ -1,3 +1,5 @@
+import { GARMENTS, GARMENT_COLORS, GarmentMockupStudio } from './mockup.js';
+
 const $ = (id) => document.getElementById(id);
 
 const RASTER_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
@@ -540,6 +542,10 @@ function showResult(job) {
     $('dlSizesZip').classList.add('hidden');
   }
   $('openStudioBtn').disabled = !state.studioAvailable;
+  $('tryOnGarmentBtn').disabled = !job.files.preview;
+  if (mockupStudio && job.files.preview) {
+    mockupStudio.setStitchImageUrl(`${job.files.preview}?t=${Date.now()}`);
+  }
 
   // Radial gauge + Stitch Statistics
   const st = job.stats || {};
@@ -777,3 +783,117 @@ $('openStudioBtn').addEventListener('click', async () => {
 
 loadShopLimits();
 initEngine();
+
+// ------------------------------------------------ Tier 1 Garment Mockup Studio Wiring
+let mockupStudio = null;
+
+function initMockupStudio() {
+  const canvas = $('mockupCanvas');
+  if (!canvas) return;
+  mockupStudio = new GarmentMockupStudio(canvas, ({ garmentName, fabric, hoop, hat }) => {
+    $('fabric').value = fabric;
+    $('hatMode').checked = Boolean(hat);
+    updateHoopsForMachine(hoop);
+    addLog(`Synced DST settings for ${garmentName} (${fabric}, ${hoop} mm${hat ? ', Cap Order' : ''}).`, 'ok');
+    switchView('converter');
+  });
+
+  // Garment selector pills
+  const gBox = $('garmentPills');
+  const renderGarmentPills = () => {
+    gBox.innerHTML = '';
+    for (const [id, g] of Object.entries(GARMENTS)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `garment-btn ${mockupStudio.garment === id ? 'active' : ''}`;
+      btn.innerHTML = `<span>${g.icon}</span><span>${g.name}</span>`;
+      btn.addEventListener('click', () => {
+        mockupStudio.setGarment(id);
+        $('customGarmentColor').value = mockupStudio.color;
+        syncMockupSliders();
+        renderGarmentPills();
+        renderPlacements();
+      });
+      gBox.appendChild(btn);
+    }
+  };
+
+  const pBox = $('placementList');
+  const renderPlacements = () => {
+    pBox.innerHTML = '';
+    const g = GARMENTS[mockupStudio.garment];
+    g.placements.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `place-btn ${mockupStudio.placementIdx === idx ? 'active' : ''}`;
+      btn.textContent = p.label;
+      btn.addEventListener('click', () => {
+        mockupStudio.setPlacement(idx);
+        syncMockupSliders();
+        renderPlacements();
+      });
+      pBox.appendChild(btn);
+    });
+  };
+
+  const cBox = $('garmentColors');
+  for (const col of GARMENT_COLORS) {
+    const sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.background = col.hex;
+    sw.title = col.name;
+    sw.addEventListener('click', () => {
+      mockupStudio.color = col.hex;
+      $('customGarmentColor').value = col.hex;
+      mockupStudio.render();
+    });
+    cBox.appendChild(sw);
+  }
+
+  $('customGarmentColor').addEventListener('input', (e) => {
+    mockupStudio.color = e.target.value;
+    mockupStudio.render();
+  });
+
+  const syncMockupSliders = () => {
+    const pct = Math.round(mockupStudio.scale * 100);
+    $('mkScale').value = pct;
+    $('mkScaleVal').textContent = `${pct}%`;
+    $('mkRot').value = mockupStudio.rotation;
+    $('mkRotVal').textContent = `${mockupStudio.rotation}°`;
+  };
+
+  $('mkScale').addEventListener('input', (e) => {
+    mockupStudio.scale = Number(e.target.value) / 100;
+    $('mkScaleVal').textContent = `${e.target.value}%`;
+    mockupStudio.render();
+  });
+  $('mkRot').addEventListener('input', (e) => {
+    mockupStudio.rotation = Number(e.target.value);
+    $('mkRotVal').textContent = `${e.target.value}°`;
+    mockupStudio.render();
+  });
+  $('mkShadow').addEventListener('input', (e) => {
+    mockupStudio.shadowStrength = Number(e.target.value) / 100;
+    $('mkShadowVal').textContent = `${e.target.value}%`;
+    mockupStudio.render();
+  });
+  $('mkKnockout').addEventListener('change', (e) => {
+    mockupStudio.knockoutBg = e.target.checked;
+    mockupStudio.rebuildStitchLayer();
+    mockupStudio.render();
+  });
+
+  $('syncGarmentBtn').addEventListener('click', () => mockupStudio.applyOptimalSettings());
+  $('downloadMockupBtn').addEventListener('click', () => {
+    const base = state.currentJob?.baseName || 'embroidery';
+    mockupStudio.exportPng(`${base}_${mockupStudio.garment}_mockup.png`);
+  });
+  $('tryOnGarmentBtn').addEventListener('click', () => switchView('mockup'));
+
+  renderGarmentPills();
+  renderPlacements();
+  syncMockupSliders();
+}
+
+initMockupStudio();

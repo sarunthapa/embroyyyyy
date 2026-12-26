@@ -24,6 +24,9 @@
       <button type="button" class="nav-pill active" data-view="converter">
         <span class="ic">⇄</span> Converter
       </button>
+      <button type="button" class="nav-pill" data-view="mockup">
+        <span class="ic">👕</span> Mockup Studio
+      </button>
       <button type="button" class="nav-pill" data-view="batch">
         <span class="ic">⧉</span> Batch Processing
       </button>
@@ -50,6 +53,10 @@
         <button type="button" class="side-item active" data-view="converter">
           <span class="side-ic">⌂</span>
           <span>Home</span>
+        </button>
+        <button type="button" class="side-item" data-view="mockup">
+          <span class="side-ic">👕</span>
+          <span>Mockup</span>
         </button>
         <button type="button" class="side-item" data-view="history">
           <span class="side-ic">↺</span>
@@ -313,6 +320,7 @@
                 <a id="dlSizesZip" class="act-btn hidden" download>📐 Multi-Size DST</a>
                 <a id="dlSvg" class="act-btn disabled" download>✎ Traced SVG</a>
                 <a id="openWorksheet" class="act-btn disabled" target="_blank">▤ Worksheet</a>
+                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>👕 Try on Hoodie / Cap / Jacket</button>
                 <button type="button" id="openStudioBtn" class="act-btn act-teal" disabled>↗ Open in ZigZag Studio</button>
               </div>
             </div>
@@ -381,6 +389,72 @@
               <button type="button" class="btn-start-cta" id="convertBtn" disabled>
                 ▶ Start Conversion →
               </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: GARMENT MOCKUP STUDIO ==================== -->
+      <section class="view" id="view-mockup">
+        <div class="mockup-grid">
+          <div class="col-left">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">👕</span> 1. Choose Garment</div>
+              </div>
+              <div class="garment-pills" id="garmentPills"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">◎</span> 2. Placement &amp; Hoop Sync</div>
+              </div>
+              <div class="placement-list" id="placementList"></div>
+              <button type="button" class="btn-glow-purple" id="syncGarmentBtn" style="width:100%; margin-top:12px;">
+                ⚡ Apply Optimal DST Settings for This Garment
+              </button>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">🎨</span> 3. Fabric Color &amp; Fit</div>
+              </div>
+              <div class="color-picker-row">
+                <div class="swatches" id="garmentColors"></div>
+                <input type="color" id="customGarmentColor" value="#1b1f2a" title="Custom garment color" />
+              </div>
+
+              <div class="slider-field" style="margin-top:14px;">
+                <div class="slider-top"><span>Embroidery Size</span><span class="badge-val" id="mkScaleVal">22%</span></div>
+                <input type="range" id="mkScale" min="8" max="62" value="22" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top"><span>Rotation</span><span class="badge-val" id="mkRotVal">0°</span></div>
+                <input type="range" id="mkRot" min="-45" max="45" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top"><span>Thread Shadow Depth</span><span class="badge-val" id="mkShadowVal">45%</span></div>
+                <input type="range" id="mkShadow" min="0" max="90" value="45" />
+              </div>
+
+              <label class="check-item" style="margin-top:8px;">
+                <input type="checkbox" id="mkKnockout" checked />
+                <span>Auto-Knockout Stitch Preview Background (Pure Threads)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="col-right">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">◉</span> Live Garment Preview <span class="muted" style="font-weight:400; margin-left:6px;">(Drag embroidery to reposition)</span></div>
+                <button type="button" class="btn-glow-purple" id="downloadMockupBtn">⬇ Download Client Mockup PNG</button>
+              </div>
+              <div class="mockup-stage">
+                <canvas id="mockupCanvas" width="900" height="900"></canvas>
+              </div>
             </div>
           </div>
         </div>

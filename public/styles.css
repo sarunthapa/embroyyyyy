@@ -400,4 +400,34 @@ body {
 .help-tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
 .tip-box { background: rgba(13, 16, 30, 0.85); border: 1px solid var(--card-border); border-radius: 10px; padding: 12px; font-size: 12.5px; color: #cbd5e1; }
 
+/* GARMENT MOCKUP STUDIO */
+.mockup-grid { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 1020px) { .mockup-grid { grid-template-columns: 1fr; } }
+.garment-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.garment-btn {
+  background: rgba(13, 16, 30, 0.85); border: 1px solid var(--card-border);
+  color: #e5e7eb; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+  cursor: pointer; text-align: left; display: flex; align-items: center; gap: 8px; transition: all 0.15s;
+}
+.garment-btn:hover { border-color: #a855f7; }
+.garment-btn.active {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(99, 102, 241, 0.35));
+  border-color: #c084fc; box-shadow: 0 0 14px rgba(139, 92, 246, 0.35); color: #fff;
+}
+.placement-list { display: flex; flex-direction: column; gap: 7px; }
+.place-btn {
+  background: rgba(13, 16, 30, 0.85); border: 1px solid var(--card-border);
+  color: #cbd5e1; padding: 8px 11px; border-radius: 8px; font-size: 12px;
+  cursor: pointer; text-align: left; transition: all 0.15s;
+}
+.place-btn.active { border-color: #c084fc; color: #fff; background: rgba(139, 92, 246, 0.22); }
+.color-picker-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.color-picker-row input[type="color"] { width: 36px; height: 30px; border: 1px solid var(--card-border); border-radius: 6px; background: transparent; cursor: pointer; }
+.mockup-stage {
+  background: #0c0e1a; border: 1px solid rgba(139, 92, 246, 0.22);
+  border-radius: 12px; padding: 12px; display: flex; justify-content: center; align-items: center;
+}
+#mockupCanvas { width: 100%; max-width: 620px; height: auto; border-radius: 10px; cursor: grab; touch-action: none; }
+#mockupCanvas:active { cursor: grabbing; }
+
 .hidden { display: none !important; }
