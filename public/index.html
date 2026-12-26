@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photo &amp; PNG to DST Embroidery Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>Photo &amp; PNG → DST Embroidery Studio</h1>
+        <p class="subtitle">All-in-One Digitizer powered by ZigZag Engine · Commercial Tajima .DST + Multi-Format + Worksheet</p>
+      </div>
+    </div>
+    <div class="status-pill" id="engineStatus">Checking ZigZag engine…</div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT COLUMN: Upload + Pre-processing + Digitizing Settings -->
+    <section class="panel controls-panel">
+      <div class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.svg,.pes,.dst,.exp,.jef,.vp3" multiple hidden />
+        <div class="dropzone-icon">🧵</div>
+        <div class="dropzone-title">Drop PNG, Photo, SVG, or Embroidery files here</div>
+        <div class="dropzone-sub">Supports PNG, JPG, WebP, GIF, BMP, TIFF, SVG, PES, DST · Batch upload supported</div>
+        <button type="button" class="btn btn-secondary" id="browseBtn">Choose Files</button>
+      </div>
+
+      <div id="queueBox" class="queue-box hidden">
+        <div class="section-head">
+          <span>Selected Files (<span id="queueCount">0</span>)</span>
+          <button type="button" class="btn-link" id="clearQueueBtn">Clear</button>
+        </div>
+        <div id="queueList" class="queue-list"></div>
+      </div>
+
+      <!-- Pre-processing (Photos & PNGs) -->
+      <div class="card">
+        <div class="section-head">
+          <h2>1. Image Pre-Processing (Before Tracing)</h2>
+          <label class="toggle-inline">
+            <input type="checkbox" id="enablePreprocess" checked />
+            <span>Active for photos/PNG</span>
+          </label>
+        </div>
+
+        <div class="preprocess-preview-row hidden" id="preprocessPreviewRow">
+          <div class="mini-preview">
+            <span>Original</span>
+            <canvas id="origCanvas"></canvas>
+          </div>
+          <div class="mini-preview">
+            <span>Prepared for Stitches</span>
+            <canvas id="procCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="field checkbox-field">
+            <input type="checkbox" id="removeBg" />
+            <span>Auto Remove Solid Background</span>
+          </label>
+          <label class="field">
+            <span>BG Tolerance (<span id="bgTolVal">28</span>)</span>
+            <input type="range" id="bgTol" min="5" max="90" value="28" />
+          </label>
+          <label class="field">
+            <span>Simplify Colors (<span id="colorsVal">Off</span>)</span>
+            <input type="range" id="maxColors" min="0" max="12" value="0" />
+          </label>
+          <label class="field">
+            <span>Contrast (<span id="contrastVal">0</span>%)</span>
+            <input type="range" id="contrast" min="-40" max="80" value="0" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Embroidery Settings -->
+      <div class="card">
+        <h2>2. Embroidery &amp; DST Settings</h2>
+        <div class="form-grid">
+          <label class="field">
+            <span>Machine Profile</span>
+            <select id="machine">
+              <option value="commercial-dst" selected>Commercial Machine (.DST)</option>
+              <option value="tajima-sai">Tajima SAI (8-needle, .DST)</option>
+              <option value="tajima-tmez-sc">Tajima TMEZ-SC (.DST)</option>
+              <option value="ricoma-em-1010">Ricoma EM-1010 (.DST)</option>
+              <option value="bai-the-vision">BAi The Vision 15-needle (.DST)</option>
+              <option value="zsk-sprint-8">ZSK Sprint 8 (.DST)</option>
+              <option value="toyota-expert-esp9000">Toyota ESP9000 (.DST)</option>
+              <option value="singer-legacy-se300">Singer Legacy SE300 (.DST)</option>
+              <option value="brother-5x7">Brother 5×7 (.PES)</option>
+              <option value="brother-4x4">Brother 4×4 (.PES)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Hoop Size (mm)</span>
+            <select id="hoopPreset">
+              <option value="100x100" selected>100 × 100 mm (4×4" Chest / Patch)</option>
+              <option value="130x180">130 × 180 mm (5×7" Front Logo)</option>
+              <option value="200x200">200 × 200 mm (8×8" Large)</option>
+              <option value="200x300">200 × 300 mm (Jacket Back)</option>
+              <option value="300x400">300 × 400 mm (XL Commercial)</option>
+              <option value="custom">Custom W×H mm…</option>
+            </select>
+          </label>
+
+          <label class="field hidden" id="customHoopField">
+            <span>Custom Hoop (WxH mm)</span>
+            <input type="text" id="customHoop" placeholder="e.g. 120x120" value="120x120" />
+          </label>
+
+          <label class="field">
+            <span>Fabric Preset</span>
+            <select id="fabric">
+              <option value="standard" selected>Standard (Twill, Denim, Patches)</option>
+              <option value="light-woven">Light Woven (Shirts, Cotton)</option>
+              <option value="thin-cap">Thin Cotton Cap (Unstructured)</option>
+              <option value="structured-cap">Structured Cap (Buckram Front)</option>
+              <option value="knit">Knit (Beanie, Jersey, Fleece)</option>
+              <option value="performance-knit">Performance Knit (Polo, Athletic)</option>
+              <option value="pile">Towel &amp; High Pile (Terry, Sherpa)</option>
+              <option value="leather">Leather &amp; Vinyl</option>
+            </select>
+          </label>
+
+          <label class="field checkbox-field">
+            <input type="checkbox" id="hatMode" />
+            <span>Cap / Hat Order (Center-out, Bottom-up)</span>
+          </label>
+
+          <label class="field checkbox-field">
+            <input type="checkbox" id="overSewn" />
+            <span>Fewer Trims (Sew over existing fill)</span>
+          </label>
+
+          <label class="field checkbox-field">
+            <input type="checkbox" id="keepOverlaps" />
+            <span>Keep Underlying Fill Overlaps</span>
+          </label>
+
+          <label class="field checkbox-field">
+            <input type="checkbox" id="generateAllZip" checked />
+            <span>Also build All-Formats ZIP (DST/PES/EXP/JEF/VP3)</span>
+          </label>
+        </div>
+
+        <details class="advanced">
+          <summary>Advanced Stitch Tuning &amp; Multi-Size Pack</summary>
+          <div class="form-grid">
+            <label class="field">
+              <span>Pull Compensation (mm)</span>
+              <input type="number" id="pullComp" step="0.05" min="0" max="1.5" placeholder="Auto (fabric)" />
+            </label>
+            <label class="field">
+              <span>Row Spacing / Density (mm)</span>
+              <input type="number" id="spacing" step="0.05" min="0.2" max="1.5" placeholder="Auto (e.g. 0.4)" />
+            </label>
+            <label class="field">
+              <span>Max Stitch Length (mm)</span>
+              <input type="number" id="maxStitch" step="0.5" min="1" max="12" placeholder="Auto (e.g. 3.5)" />
+            </label>
+            <label class="field">
+              <span>Fill Angle (deg)</span>
+              <input type="number" id="fillAngle" step="5" min="0" max="360" placeholder="Auto (e.g. 45)" />
+            </label>
+            <label class="field">
+              <span>Min Stitch Filter (mm)</span>
+              <input type="number" id="minStitch" step="0.1" min="0.1" max="1.0" value="0.4" />
+            </label>
+            <label class="field">
+              <span>Lock Stitches</span>
+              <select id="lockStyle">
+                <option value="">Machine Default</option>
+                <option value="back:0.4:4">Back (0.4mm × 4)</option>
+                <option value="triangle:0.5:3">Triangle (0.5mm × 3)</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+            <label class="field checkbox-field">
+              <input type="checkbox" id="underlay" checked />
+              <span>Enable Underlay</span>
+            </label>
+            <label class="field">
+              <span>Multi-Size DST Pack (mm, comma-sep)</span>
+              <input type="text" id="multiSizes" placeholder="e.g. 100x100,130x180,200x200" />
+            </label>
+          </div>
+        </details>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-convert" id="convertBtn" disabled>
+        Convert to .DST Embroidery
+      </button>
+      <div id="progressBar" class="progress-bar hidden">
+        <div class="spinner"></div>
+        <span id="progressText">Digitizing stitches…</span>
+      </div>
+      <div id="errorBox" class="error-box hidden"></div>
+    </section>
+
+    <!-- RIGHT COLUMN: Live Stitch Preview + Stats + Downloads + History -->
+    <section class="panel results-panel">
+      <div class="card result-card" id="resultEmpty">
+        <div class="empty-state">
+          <div class="empty-icon">🪡</div>
+          <h3>Ready to Digitize</h3>
+          <p>Upload any PNG, photo, logo, or SVG on the left and click <strong>Convert to .DST Embroidery</strong>.</p>
+          <p class="muted">You'll get a real stitch preview, Tajima <code>.dst</code> file, color-change production worksheet, editable <code>.svg</code>, and multi-format ZIP.</p>
+        </div>
+      </div>
+
+      <div class="card result-card hidden" id="resultView">
+        <div class="section-head">
+          <div>
+            <h2 id="resTitle">Design Preview</h2>
+            <p class="muted" id="resSub"></p>
+          </div>
+          <div class="zoom-controls">
+            <button type="button" class="btn btn-small" id="zoomOutBtn">−</button>
+            <button type="button" class="btn btn-small" id="zoomResetBtn">100%</button>
+            <button type="button" class="btn btn-small" id="zoomInBtn">+</button>
+          </div>
+        </div>
+
+        <div class="preview-stage" id="previewStage">
+          <img id="stitchPreviewImg" alt="Embroidery Stitch Preview" />
+        </div>
+
+        <div class="download-bar">
+          <a id="dlDst" class="btn btn-primary" download>⬇ Download .DST</a>
+          <a id="dlAllZip" class="btn btn-secondary hidden" download>📦 All Formats ZIP</a>
+          <a id="dlSizesZip" class="btn btn-secondary hidden" download>📐 Multi-Size DST ZIP</a>
+          <a id="dlSvg" class="btn btn-secondary hidden" download>✏️ Traced .SVG</a>
+          <a id="openWorksheet" class="btn btn-secondary" target="_blank">📋 Worksheet</a>
+          <button type="button" id="openStudioBtn" class="btn btn-accent">🎨 Open in ZigZag Studio</button>
+        </div>
+
+        <div class="info-box">
+          <h3>Stitch Statistics &amp; Quality Checks</h3>
+          <pre id="resInfo"></pre>
+        </div>
+      </div>
+
+      <div class="card history-card">
+        <div class="section-head">
+          <h2>Recent Conversions</h2>
+          <button type="button" class="btn-link" id="refreshHistoryBtn">Refresh</button>
+        </div>
+        <div id="historyList" class="history-list">
+          <p class="muted">No conversions yet.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
