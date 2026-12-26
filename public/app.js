@@ -1,4 +1,4 @@
-import { TOP10_3D_GARMENTS, Studio3DViewer } from './studio3d.js';
+import { TOP10_3D_GARMENTS, STUDIO_COLOR_SWATCHES, Studio3DViewer } from './studio3d.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -831,6 +831,33 @@ function init3DMockupAndDirector() {
     $(id).addEventListener('input', saveLlmCfg);
   }
 
+  // Studio garment color swatches
+  const swBox = $('studioColorSwatches');
+  if (swBox) {
+    swBox.innerHTML = '';
+    for (const col of STUDIO_COLOR_SWATCHES) {
+      const dot = document.createElement('span');
+      dot.className = 'swatch';
+      dot.style.background = col.hex;
+      dot.title = col.name;
+      dot.addEventListener('click', () => {
+        ensureStudio3D();
+        studio3d.setColors(col.hex);
+        $('mk3dMainColor').value = col.hex;
+      });
+      swBox.appendChild(dot);
+    }
+  }
+
+  const syncSliders = () => {
+    if (!studio3d) return;
+    const sc = Math.round(studio3d.scale * 100);
+    $('mkScale').value = sc; $('mkScaleVal').textContent = `${sc}%`;
+    $('mkRot').value = Math.round(studio3d.rot); $('mkRotVal').textContent = `${Math.round(studio3d.rot)}°`;
+    const cv = Math.round(studio3d.curve * 100);
+    $('mkCurve').value = cv; $('mkCurveVal').textContent = `${cv}%`;
+  };
+
   const renderGarments = () => {
     const box = $('garmentPills');
     box.innerHTML = '';
@@ -839,14 +866,13 @@ function init3DMockupAndDirector() {
       btn.type = 'button';
       btn.className = `garment-btn ${activeGarmentIdx === idx ? 'active' : ''}`;
       btn.innerHTML = `<span>${g.icon}</span><span>${g.name}</span>`;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         activeGarmentIdx = idx;
         activePlacementIdx = 0;
         ensureStudio3D();
-        studio3d.setGarment(g.id);
+        await studio3d.setGarment(g.id);
         $('mk3dMainColor').value = g.defaultColor;
-        $('mk3dAccentColor').value = g.accentColor;
-        reset3DSliders();
+        syncSliders();
         renderGarments();
         renderPlacements();
       });
@@ -867,67 +893,75 @@ function init3DMockupAndDirector() {
         activePlacementIdx = idx;
         ensureStudio3D();
         studio3d.setPlacement(idx);
-        reset3DSliders();
+        syncSliders();
         renderPlacements();
       });
       box.appendChild(btn);
     });
   };
 
-  const reset3DSliders = () => {
-    $('mkScale').value = 100; $('mkScaleVal').textContent = '100%';
-    $('mkOffX').value = 0; $('mkOffXVal').textContent = '0';
-    $('mkOffY').value = 0; $('mkOffYVal').textContent = '0';
-  };
-
-  $('mk3dMainColor').addEventListener('input', (e) => { ensureStudio3D(); studio3d.setColors(e.target.value, null); });
-  $('mk3dAccentColor').addEventListener('input', (e) => { ensureStudio3D(); studio3d.setColors(null, e.target.value); });
-  $('mk3dFabricKind').addEventListener('change', (e) => { ensureStudio3D(); studio3d.setFabricKind(e.target.value); });
-  $('mk3dLight').addEventListener('change', (e) => { ensureStudio3D(); studio3d.setLighting(e.target.value); });
+  $('mk3dMainColor').addEventListener('input', (e) => { ensureStudio3D(); studio3d.setColors(e.target.value); });
 
   $('mkScale').addEventListener('input', (e) => {
     ensureStudio3D();
-    studio3d.scaleMult = Number(e.target.value) / 100;
+    studio3d.scale = Number(e.target.value) / 100;
     $('mkScaleVal').textContent = `${e.target.value}%`;
-    studio3d._rebuildEmbroideryMesh();
+    studio3d.render();
+  });
+  $('mkRot').addEventListener('input', (e) => {
+    ensureStudio3D();
+    studio3d.rot = Number(e.target.value);
+    $('mkRotVal').textContent = `${e.target.value}°`;
+    studio3d.render();
+  });
+  $('mkCurve').addEventListener('input', (e) => {
+    ensureStudio3D();
+    studio3d.curve = Number(e.target.value) / 100;
+    $('mkCurveVal').textContent = `${e.target.value}%`;
+    studio3d.render();
   });
   $('mkRelief').addEventListener('input', (e) => {
     ensureStudio3D();
     studio3d.relief = Number(e.target.value) / 10;
     $('mkReliefVal').textContent = studio3d.relief.toFixed(1);
-    studio3d._rebuildEmbroideryMesh();
+    studio3d.render();
   });
-  $('mkOffX').addEventListener('input', (e) => {
+  $('mkFold').addEventListener('input', (e) => {
     ensureStudio3D();
-    studio3d.offsetX = Number(e.target.value) / 100;
-    $('mkOffXVal').textContent = e.target.value;
-    studio3d._rebuildEmbroideryMesh();
+    studio3d.foldBlend = Number(e.target.value) / 100;
+    $('mkFoldVal').textContent = `${e.target.value}%`;
+    studio3d.render();
   });
-  $('mkOffY').addEventListener('input', (e) => {
+  $('mkRemoveBg').addEventListener('change', (e) => {
     ensureStudio3D();
-    studio3d.offsetY = Number(e.target.value) / 100;
-    $('mkOffYVal').textContent = e.target.value;
-    studio3d._rebuildEmbroideryMesh();
+    studio3d.removeWhiteBg = e.target.checked;
+    studio3d.rebuildStitchLayer();
   });
 
-  document.querySelectorAll('[data-cam]').forEach((btn) => {
-    btn.addEventListener('click', () => { ensureStudio3D(); studio3d.setCameraAngle(btn.dataset.cam); });
-  });
-  $('toggleSpinBtn').addEventListener('click', () => {
+  $('viewFullBtn').addEventListener('click', () => {
     ensureStudio3D();
-    studio3d.autoSpin = !studio3d.autoSpin;
-    $('toggleSpinBtn').classList.toggle('act-primary', studio3d.autoSpin);
+    studio3d.zoomMacro = false;
+    $('viewFullBtn').classList.add('act-primary');
+    $('viewMacroBtn').classList.remove('act-primary');
+    studio3d.render();
+  });
+  $('viewMacroBtn').addEventListener('click', () => {
+    ensureStudio3D();
+    studio3d.zoomMacro = true;
+    $('viewMacroBtn').classList.add('act-primary');
+    $('viewFullBtn').classList.remove('act-primary');
+    studio3d.render();
   });
 
   $('export3dPngBtn').addEventListener('click', () => {
     ensureStudio3D();
     const base = state.currentJob?.baseName || 'embroidery';
-    studio3d.exportSnapshot(`${base}_${studio3d.garmentId}_3d.png`);
+    studio3d.exportSnapshot(`${base}_${studio3d.garmentId}_mockup.png`);
   });
-  $('export4AngleBtn').addEventListener('click', () => {
+  $('export4AngleBtn').addEventListener('click', async () => {
     ensureStudio3D();
     const base = state.currentJob?.baseName || 'embroidery';
-    studio3d.export4AngleSheet(`${base}_${studio3d.garmentId}_4angle_sheet.png`);
+    await studio3d.export4GarmentPack(`${base}_4garment_lookbook.png`);
   });
 
   $('syncGarmentBtn').addEventListener('click', () => {
@@ -1003,10 +1037,9 @@ function init3DMockupAndDirector() {
         btn.addEventListener('click', () => {
           const cw = r.bestColorways[Number(btn.dataset.cw)];
           ensureStudio3D();
-          studio3d.setColors(cw.hex, cw.accentHex || cw.hex);
+          studio3d.setColors(cw.hex);
           $('mk3dMainColor').value = cw.hex;
-          $('mk3dAccentColor').value = cw.accentHex || cw.hex;
-          addLog(`Applied AI colorway "${cw.name}" (${cw.hex}) to 3D ${g.name}.`, 'ok');
+          addLog(`Applied AI colorway "${cw.name}" (${cw.hex}) to ${g.name}.`, 'ok');
         });
       });
 

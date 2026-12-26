@@ -5,14 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZigZag Engine Studio — Pro Photo &amp; PNG to DST</title>
   <link rel="stylesheet" href="./styles.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
   <div class="bg-glow bg-glow-1"></div>
@@ -402,73 +394,60 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW: INTERACTIVE 3D WEBGL MOCKUP + QWEN 3.8 AI DIRECTOR ==================== -->
+      <!-- ==================== VIEW: PHOTOREALISTIC STUDIO MOCKUPS + QWEN 3.8 AI DIRECTOR ==================== -->
       <section class="view" id="view-mockup">
         <div class="mockup-grid">
           <div class="col-left">
             <div class="card">
               <div class="card-head">
-                <div class="card-title"><span class="ic">✦</span> 1. Top 10 3D Garments</div>
-                <span class="mini-tag">Interactive 360° 3D</span>
+                <div class="card-title"><span class="ic">✦</span> 1. Top 10 Photorealistic Garments</div>
+                <span class="mini-tag">Real Studio Photos</span>
               </div>
               <div class="garment-pills" id="garmentPills"></div>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <div class="card-title"><span class="ic">◎</span> 2. Placement, Fabric &amp; Lighting</div>
+                <div class="card-title"><span class="ic">◎</span> 2. Placement, Garment Color &amp; Stitch Fit</div>
               </div>
               <div class="placement-list" id="placementList"></div>
 
-              <div class="form-2col" style="margin-top:12px;">
-                <label class="field">
-                  <span>Garment Color</span>
-                  <input type="color" id="mk3dMainColor" value="#171923" style="height:36px; padding:2px;" />
-                </label>
-                <label class="field">
-                  <span>Trim / Sleeve Color</span>
-                  <input type="color" id="mk3dAccentColor" value="#252a3a" style="height:36px; padding:2px;" />
-                </label>
-                <label class="field">
-                  <span>3D Fabric Material</span>
-                  <select id="mk3dFabricKind">
-                    <option value="twill" selected>Cotton Twill / Fleece</option>
-                    <option value="knit">Ribbed Knit / Pique</option>
-                    <option value="denim">Washed Denim</option>
-                    <option value="leather">Matte Leather</option>
-                  </select>
-                </label>
-                <label class="field">
-                  <span>Studio Lighting</span>
-                  <select id="mk3dLight">
-                    <option value="luxury" selected>Dark Luxury Rim</option>
-                    <option value="showroom">Bright Showroom</option>
-                    <option value="neon">Neon Streetwear</option>
-                    <option value="golden">Warm Golden</option>
-                  </select>
-                </label>
+              <div class="color-picker-row" style="margin-top:12px;">
+                <div class="swatches" id="studioColorSwatches"></div>
+                <input type="color" id="mk3dMainColor" value="#eceef2" title="Custom garment fabric color" />
               </div>
 
               <div class="slider-field" style="margin-top:12px;">
-                <div class="slider-top"><span>Embroidery Scale</span><span class="badge-val" id="mkScaleVal">100%</span></div>
-                <input type="range" id="mkScale" min="45" max="175" value="100" />
-              </div>
-              <div class="slider-field">
-                <div class="slider-top"><span>3D Raised Thread Relief</span><span class="badge-val" id="mkReliefVal">1.6</span></div>
-                <input type="range" id="mkRelief" min="0" max="40" value="16" />
+                <div class="slider-top"><span>Embroidery Size</span><span class="badge-val" id="mkScaleVal">15%</span></div>
+                <input type="range" id="mkScale" min="6" max="42" value="15" />
               </div>
               <div class="form-2col">
                 <div class="slider-field">
-                  <div class="slider-top"><span>Shift X</span><span class="badge-val" id="mkOffXVal">0</span></div>
-                  <input type="range" id="mkOffX" min="-35" max="35" value="0" />
+                  <div class="slider-top"><span>Rotation</span><span class="badge-val" id="mkRotVal">0°</span></div>
+                  <input type="range" id="mkRot" min="-35" max="35" value="0" />
                 </div>
                 <div class="slider-field">
-                  <div class="slider-top"><span>Shift Y</span><span class="badge-val" id="mkOffYVal">0</span></div>
-                  <input type="range" id="mkOffY" min="-35" max="35" value="0" />
+                  <div class="slider-top"><span>Surface Curve</span><span class="badge-val" id="mkCurveVal">4%</span></div>
+                  <input type="range" id="mkCurve" min="0" max="30" value="4" />
+                </div>
+              </div>
+              <div class="form-2col">
+                <div class="slider-field">
+                  <div class="slider-top"><span>Thread Relief</span><span class="badge-val" id="mkReliefVal">1.6</span></div>
+                  <input type="range" id="mkRelief" min="0" max="35" value="16" />
+                </div>
+                <div class="slider-field">
+                  <div class="slider-top"><span>Fabric Fold Blend</span><span class="badge-val" id="mkFoldVal">42%</span></div>
+                  <input type="range" id="mkFold" min="0" max="85" value="42" />
                 </div>
               </div>
 
-              <button type="button" class="act-btn" id="syncGarmentBtn" style="width:100%; justify-content:center; margin-top:6px;">
+              <label class="check-item" style="margin:6px 0 10px;">
+                <input type="checkbox" id="mkRemoveBg" checked />
+                <span>Strip Preview Frame &amp; Cloth Backdrop (Pure Stitches Only)</span>
+              </label>
+
+              <button type="button" class="act-btn" id="syncGarmentBtn" style="width:100%; justify-content:center;">
                 ⚡ Sync Optimal DST Settings to Converter
               </button>
             </div>
@@ -499,7 +478,7 @@
               </label>
 
               <button type="button" class="btn-start-cta" id="runAiDirectorBtn" style="width:100%; margin-top:12px;">
-                ✦ Analyze Stitches &amp; Direct 3D Styling →
+                ✦ Analyze Stitches &amp; Suggest Best Colorways →
               </button>
             </div>
           </div>
@@ -507,21 +486,18 @@
           <div class="col-right">
             <div class="card">
               <div class="card-head">
-                <div class="card-title"><span class="ic">◉</span> Live 3D WebGL Garment Stage <span class="muted" style="font-weight:400; margin-left:6px;">(Drag to orbit 360° · Scroll to zoom)</span></div>
+                <div class="card-title"><span class="ic">◉</span> Photorealistic Studio Stage <span class="muted" style="font-weight:400; margin-left:6px;">(Drag embroidery directly on garment)</span></div>
                 <div class="preview-toolbar">
-                  <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" data-cam="front">Front</button>
-                  <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" data-cam="hero">3/4 Hero</button>
-                  <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" data-cam="back">Back</button>
-                  <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" data-cam="macro">Macro</button>
-                  <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" id="toggleSpinBtn">↻ Spin</button>
+                  <button type="button" class="act-btn act-primary" style="padding:5px 12px; font-size:11.5px;" id="viewFullBtn">Full Garment</button>
+                  <button type="button" class="act-btn" style="padding:5px 12px; font-size:11.5px;" id="viewMacroBtn">🔍 Macro Thread Zoom</button>
                 </div>
               </div>
 
-              <div class="stage3d-wrap" id="stage3dContainer"></div>
+              <div class="stage3d-wrap" id="stage3dContainer" style="height:auto; min-height:540px;"></div>
 
               <div class="action-row" style="margin-top:12px;">
-                <button type="button" class="act-btn act-primary" id="export3dPngBtn">⬇ Download 3D Render PNG</button>
-                <button type="button" class="act-btn act-teal" id="export4AngleBtn">⊞ Download 4-Angle Client Sheet</button>
+                <button type="button" class="act-btn act-primary" id="export3dPngBtn">⬇ Download HD Mockup PNG</button>
+                <button type="button" class="act-btn act-teal" id="export4AngleBtn">⊞ Download 4-Garment Client Lookbook</button>
               </div>
             </div>
 
@@ -532,7 +508,7 @@
                 <span class="mini-tag" id="aiScoreTag">Ready</span>
               </div>
               <div id="aiDirectorBody" class="muted" style="line-height:1.6;">
-                Convert any design in <strong>Converter</strong>, then click <strong>Analyze Stitches &amp; Direct 3D Styling</strong>. Qwen 3.8 Vision will inspect your actual stitches, recommend optimal DST parameters, pick the 3 highest-contrast garment colorways (1-click apply to the 3D model!), and craft a studio photoshoot prompt.
+                Convert any design in <strong>Converter</strong>, then click <strong>Analyze Stitches &amp; Suggest Best Colorways</strong>. Qwen 3.8 Vision inspects your real embroidery stitches, recommends optimal DST parameters, and gives you 3 one-click studio garment colorways that make your thread colors pop.
               </div>
             </div>
           </div>
