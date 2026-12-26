@@ -8,6 +8,7 @@
     "generate:uzumaki": "node scripts/generate-uzumaki.mjs",
     "generate:ninja": "node scripts/generate-ninja.mjs",
     "generate:hattori": "node scripts/generate-hattori.mjs",
+    "studio": "node server.js",
     "test": "node --test"
   },
   "license": "MIT",
