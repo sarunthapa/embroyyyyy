@@ -13,7 +13,7 @@ the format nearly every commercial embroidery machine reads.
 | `scripts/generate-sample.mjs` | Writes `samples/heart.dst` |
 | `scripts/generate-uzumaki.mjs` | Writes `samples/uzumaki.dst` (Uzumaki spiral crest) |
 | `scripts/generate-ninja.mjs` | Writes `samples/ninja.dst` (single-colour ninja character) |
-| `scripts/generate-hattori.mjs` | Writes `samples/hattori.dst` (6-colour Hattori character) |
+| `scripts/generate-hattori.mjs` | Writes `samples/hattori.dst` (6-colour Hattori character, with a self-describing note embedded in the header padding) |
 | `scripts/preview-sample.mjs` | Renders any `.dst` to an SVG stitch preview |
 | `test/dst.test.mjs` | `node --test` suite: bit table, header offsets, round-trips |
 

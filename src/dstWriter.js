@@ -89,7 +89,7 @@ function signedField(key, value, width) {
  * 512-byte header. `stats` carries the record count, colour-change count,
  * extents (0.1 mm, Y up) and the final position relative to the start.
  */
-export function buildHeader(label, stats) {
+export function buildHeader(label, stats, notes = '') {
   const parts = [
     `LA:${label.slice(0, 16).padEnd(16)}\r`,
     field('ST', String(stats.recordCount), 7),
@@ -111,6 +111,9 @@ export function buildHeader(label, stats) {
   const full = Buffer.alloc(512, 0x20);
   header.copy(full, 0);
   full[124] = 0x1a;
+  // Bytes 125..511 are padding: machines ignore it, so it is free space for
+  // a self-describing metadata comment (never use "KEY:" field patterns).
+  if (notes) full.write(notes.slice(0, 512 - 125), 125, 'latin1');
   return full;
 }
 
@@ -118,7 +121,7 @@ export function buildHeader(label, stats) {
  * Assemble a complete DST: header + records + end record.
  * `records` is an array of { dx, dy, command? }.
  */
-export function buildDst(label, records) {
+export function buildDst(label, records, notes = '') {
   const chunks = [];
   let x = 0;
   let y = 0;
@@ -149,5 +152,5 @@ export function buildDst(label, records) {
     endX: x,
     endY: y,
   };
-  return Buffer.concat([buildHeader(label, stats), ...chunks, endRecord()], );
+  return Buffer.concat([buildHeader(label, stats, notes), ...chunks, endRecord()]);
 }

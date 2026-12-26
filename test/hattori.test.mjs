@@ -48,8 +48,11 @@ test('hattori records stay inside the ±12.1 mm limit', () => {
 });
 
 test('hattori dst round-trips with five colour changes', () => {
-  const parsed = parseDst(buildDst('HATTORI', composeSegments(hattoriDesign())));
+  const parsed = parseDst(
+    buildDst('HATTORI', composeSegments(hattoriDesign()), 'NOTE ROUND TRIP'),
+  );
   assert.equal(parsed.label, 'HATTORI');
+  assert.equal(parsed.notes, 'NOTE ROUND TRIP');
   assert.equal(parsed.endSeen, true);
   assert.equal(parsed.stats.colorChanges, 5);
   assert.equal(
@@ -68,6 +71,13 @@ test('the generated hattori sample file parses and stays in spec', () => {
   assert.equal(parsed.label, 'HATTORI');
   assert.equal(parsed.endSeen, true);
   assert.equal(parsed.stats.colorChanges, 5);
+  // Self-describing header note: size, stitch total and the thread legend.
+  assert.match(parsed.notes, /HATTORI-KUN NINJA/);
+  assert.match(parsed.notes, /\d+\.\d x \d+\.\d MM/);
+  assert.match(parsed.notes, /\d+ STITCHES, 6 THREADS, 5 COLOUR STOPS/);
+  for (const name of ['BLUE', 'YELLOW', 'SKIN', 'WHITE', 'RED', 'BLACK']) {
+    assert.ok(parsed.notes.includes(name), `note missing thread ${name}`);
+  }
   for (const r of parsed.records) {
     assert.ok(Math.abs(r.dx) <= MAX_DELTA && Math.abs(r.dy) <= MAX_DELTA);
   }

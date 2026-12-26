@@ -35,18 +35,33 @@ export function isEndRecord(bytes) {
   return (bytes[2] & 0xf3) === 0xf3;
 }
 
-/** Parse a DST buffer: { label, stats, records, positions }. */
+/**
+ * Embedded metadata comment: bytes 125..511 are header padding that machines
+ * ignore; our writer stores a self-describing note there. Only treat it as
+ * text when every byte is printable ASCII (foreign files may leave garbage).
+ */
+function readNotes(buffer) {
+  const pad = buffer.subarray(125, 512);
+  for (const b of pad) {
+    if (b !== 0x20 && (b < 0x21 || b > 0x7e)) return '';
+  }
+  return pad.toString('latin1').trim();
+}
+
+/** Parse a DST buffer: { label, notes, stats, records, positions }. */
 export function parseDst(buffer) {
   if (buffer.length < 512 + 3) throw new Error('file too short for a DST');
   const header = buffer.subarray(0, 512).toString('latin1');
   const label = header.slice(3, 19).trimEnd();
+  const notes = readNotes(buffer);
+  const fields = header.slice(0, 124); // bytes 125+ are free padding, not fields
   const fieldText = (key) => {
-    const start = header.indexOf(`${key}:`);
+    const start = fields.indexOf(`${key}:`);
     if (start < 0) return null;
-    const cr = header.indexOf('\r', start);
+    const cr = fields.indexOf('\r', start);
     // Values are sign-then-padded-magnitude ('+    1'); strip interior spaces
     // before Number() — it rejects whitespace between sign and digits.
-    return header.slice(start + key.length + 1, cr).replace(/\s/g, '');
+    return fields.slice(start + key.length + 1, cr).replace(/\s/g, '');
   };
 
   const records = [];
@@ -68,6 +83,7 @@ export function parseDst(buffer) {
   }
   return {
     label,
+    notes,
     stats: {
       recordCount: Number(fieldText('ST')),
       colorChanges: Number(fieldText('CO')),
