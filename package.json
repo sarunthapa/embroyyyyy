@@ -1,0 +1,13 @@
+{
+  "name": "embrodory",
+  "version": "0.1.0",
+  "description": "Zero-dependency Tajima DST (embroidery) file writer/reader + sample designs",
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate-sample.mjs",
+    "generate:uzumaki": "node scripts/generate-uzumaki.mjs",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "private": true
+}
