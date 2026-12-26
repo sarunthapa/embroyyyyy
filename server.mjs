@@ -359,6 +359,125 @@ function pruneOldHistory() {
   }
 }
 
+function build3DMockupPrompt({ garment, placement, color, style, customNote, stats }) {
+  const colorList = (stats?.colors || []).slice(0, 8).map((c) => c.hex).join(', ');
+  const sizeNote = stats?.widthMm ? `${stats.widthMm}x${stats.heightMm} mm` : 'proportional embroidery size';
+  const styleDesc = {
+    studio3d: 'ultra-clean 3D commercial e-commerce product render on a sleek dark gradient studio cyclorama, sculpted volumetric garment folds, soft key light and subtle rim lighting, 8k photorealistic',
+    macro: 'extreme macro product photography close-up showing realistic 3D raised satin and tatami embroidery thread stitches, glossy rayon thread sheen, individual thread fibers and needle texture on real fabric weave, shallow depth of field',
+    angled3d: 'dramatic 3/4 angled 3D floating studio showcase render, high-contrast luxury streetwear product photography, crisp volumetric lighting and realistic shadows',
+    editorial: 'high-fashion streetwear lookbook studio photo of a model wearing the garment, natural studio lighting, sharp focus on the embroidered artwork',
+  }[style] || 'ultra-clean 3D commercial product photography render, realistic studio lighting';
+
+  return [
+    `Place the exact embroidery design from the reference image onto a ${color} ${garment}, positioned cleanly at the ${placement} (${sizeNote}).`,
+    `Render the artwork as authentic physical 3D machine embroidery stitched directly into the fabric — with raised thread relief, visible satin/tatami stitch direction, subtle fabric puckering around the needle edges, and realistic thread sheen.`,
+    `Keep every shape, letter, proportion, and thread color of the reference embroidery design completely faithful and unchanged${colorList ? ` (thread palette: ${colorList})` : ''}.`,
+    `Style: ${styleDesc}.`,
+    customNote ? `Additional direction: ${customNote}.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+async function callQwenImageEdit({ apiKey, endpoint, model, imageDataUrl, prompt }) {
+  const url = endpoint || 'https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation';
+  const body = {
+    model: model || 'qwen-image-edit-plus',
+    input: {
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { image: imageDataUrl },
+            { text: prompt },
+          ],
+        },
+      ],
+    },
+    parameters: {
+      n: 1,
+      size: '1024*1024',
+      prompt_extend: true,
+      watermark: false,
+      negative_prompt: 'flat sticker, printed decal, blurry embroidery, distorted logo, warped text, low resolution, watermark, extra logos',
+    },
+  };
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.message || data.error?.message || `Qwen API HTTP ${resp.status}: ${JSON.stringify(data).slice(0, 300)}`);
+  }
+
+  // Extract generated image URL or base64 from DashScope response
+  const choices = data?.output?.choices || [];
+  for (const ch of choices) {
+    const content = ch?.message?.content || [];
+    for (const part of content) {
+      if (part.image) return part.image;
+    }
+  }
+  if (data?.output?.results?.[0]?.url) return data.output.results[0].url;
+  throw new Error(`No image returned by Qwen API: ${JSON.stringify(data).slice(0, 300)}`);
+}
+
+async function callOpenAICompatibleImage({ apiKey, endpoint, model, imageDataUrl, prompt }) {
+  const url = endpoint || 'https://openrouter.ai/api/v1/chat/completions';
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: model || 'qwen/qwen-image-edit',
+      modalities: ['image', 'text'],
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: imageDataUrl } },
+          ],
+        },
+      ],
+    }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.error?.message || data.message || `API HTTP ${resp.status}`);
+  }
+  const msg = data?.choices?.[0]?.message;
+  const imgUrl = msg?.images?.[0]?.image_url?.url || msg?.images?.[0]?.url;
+  if (imgUrl) return imgUrl;
+  if (Array.isArray(msg?.content)) {
+    for (const part of msg.content) {
+      if (part?.image_url?.url) return part.image_url.url;
+    }
+  }
+  throw new Error(`No image returned by endpoint: ${JSON.stringify(data).slice(0, 300)}`);
+}
+
+async function saveGeneratedImage(imageRef, destPath) {
+  if (imageRef.startsWith('data:')) {
+    const m = imageRef.match(/^data:[^;]+;base64,(.+)$/);
+    if (!m) throw new Error('Invalid base64 image from API');
+    fs.writeFileSync(destPath, Buffer.from(m[1], 'base64'));
+    return;
+  }
+  const r = await fetch(imageRef);
+  if (!r.ok) throw new Error(`Failed to download generated mockup (${r.status})`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  fs.writeFileSync(destPath, buf);
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -373,6 +492,96 @@ const server = http.createServer(async (req, res) => {
         studioExists: Boolean(ZIGZAG_STUDIO) && fs.existsSync(ZIGZAG_STUDIO),
         machineCount: caps.machines.length,
         fabricCount: caps.fabrics.length,
+        qwenConfigured: Boolean(process.env.QWEN_API_KEY || process.env.DASHSCOPE_API_KEY),
+      });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/mockup-3d') {
+      const raw = await readBody(req, 30 * 1024 * 1024);
+      const payload = JSON.parse(raw.toString('utf8'));
+      const {
+        jobId,
+        garment = 'Heavyweight Hoodie',
+        placement = 'Left Chest',
+        color = 'Jet Black',
+        style = 'studio3d',
+        customNote = '',
+        provider = 'dashscope-intl',
+        apiKey: clientKey = '',
+        endpoint: clientEndpoint = '',
+        model: clientModel = '',
+      } = payload;
+
+      if (!/^[a-zA-Z0-9_-]+$/.test(jobId || '')) {
+        return sendJson(res, 400, { error: 'Convert an embroidery design first before generating a 3D mockup.' });
+      }
+      const jobDir = path.join(OUTPUTS_DIR, jobId);
+      const previewPath = path.join(jobDir, 'preview.png');
+      const metaPath = path.join(jobDir, 'meta.json');
+      if (!fs.existsSync(previewPath)) {
+        return sendJson(res, 404, { error: 'Stitch preview not found for this job.' });
+      }
+
+      const apiKey = (clientKey || process.env.QWEN_API_KEY || process.env.DASHSCOPE_API_KEY || '').trim();
+      if (!apiKey) {
+        return sendJson(res, 400, {
+          error: 'Missing Qwen API Key. Paste your Qwen / DashScope API key in the AI 3D Engine box (or set QWEN_API_KEY on Render).',
+        });
+      }
+
+      let meta = {};
+      try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); } catch {}
+
+      const prompt = build3DMockupPrompt({
+        garment,
+        placement,
+        color,
+        style,
+        customNote,
+        stats: meta.stats,
+      });
+
+      const b64 = fs.readFileSync(previewPath).toString('base64');
+      const imageDataUrl = `data:image/png;base64,${b64}`;
+
+      let endpoint = clientEndpoint.trim() || process.env.QWEN_ENDPOINT || '';
+      if (!endpoint) {
+        if (provider === 'dashscope-cn') {
+          endpoint = 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation';
+        } else if (provider === 'openrouter') {
+          endpoint = 'https://openrouter.ai/api/v1/chat/completions';
+        } else {
+          endpoint = 'https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation';
+        }
+      }
+      const model = (clientModel || process.env.QWEN_MODEL || (provider === 'openrouter' ? 'qwen/qwen-image-edit' : 'qwen-image-edit-plus')).trim();
+
+      const t0 = Date.now();
+      const imageRef = provider === 'openrouter' || provider === 'openai-compat'
+        ? await callOpenAICompatibleImage({ apiKey, endpoint, model, imageDataUrl, prompt })
+        : await callQwenImageEdit({ apiKey, endpoint, model, imageDataUrl, prompt });
+
+      const mockupsDir = path.join(jobDir, 'mockups');
+      fs.mkdirSync(mockupsDir, { recursive: true });
+      const slug = sanitizeBaseName(`${garment}_${placement}_${color}`);
+      const outName = `3d_${slug}_${Date.now()}.png`;
+      const outPath = path.join(mockupsDir, outName);
+      await saveGeneratedImage(imageRef, outPath);
+
+      const durationSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+      return sendJson(res, 200, {
+        ok: true,
+        mockup: {
+          url: `/outputs/${jobId}/mockups/${outName}`,
+          filename: outName,
+          garment,
+          placement,
+          color,
+          style,
+          model,
+          durationSec,
+          prompt,
+        },
       });
     }
 

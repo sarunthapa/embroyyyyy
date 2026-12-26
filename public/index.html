@@ -25,7 +25,7 @@
         <span class="ic">⇄</span> Converter
       </button>
       <button type="button" class="nav-pill" data-view="mockup">
-        <span class="ic">👕</span> Mockup Studio
+        <span class="ic">✦</span> 3D AI Mockups
       </button>
       <button type="button" class="nav-pill" data-view="batch">
         <span class="ic">⧉</span> Batch Processing
@@ -55,8 +55,8 @@
           <span>Home</span>
         </button>
         <button type="button" class="side-item" data-view="mockup">
-          <span class="side-ic">👕</span>
-          <span>Mockup</span>
+          <span class="side-ic">✦</span>
+          <span>3D AI</span>
         </button>
         <button type="button" class="side-item" data-view="history">
           <span class="side-ic">↺</span>
@@ -320,7 +320,7 @@
                 <a id="dlSizesZip" class="act-btn hidden" download>📐 Multi-Size DST</a>
                 <a id="dlSvg" class="act-btn disabled" download>✎ Traced SVG</a>
                 <a id="openWorksheet" class="act-btn disabled" target="_blank">▤ Worksheet</a>
-                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>👕 Try on Hoodie / Cap / Jacket</button>
+                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>✦ Generate 3D AI Mockup</button>
                 <button type="button" id="openStudioBtn" class="act-btn act-teal" disabled>↗ Open in ZigZag Studio</button>
               </div>
             </div>
@@ -394,66 +394,121 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW: GARMENT MOCKUP STUDIO ==================== -->
+      <!-- ==================== VIEW: 3D AI GARMENT MOCKUP STUDIO (QWEN) ==================== -->
       <section class="view" id="view-mockup">
         <div class="mockup-grid">
           <div class="col-left">
             <div class="card">
               <div class="card-head">
-                <div class="card-title"><span class="ic">👕</span> 1. Choose Garment</div>
+                <div class="card-title"><span class="ic">✦</span> 1. Top 10 3D Embroidery Items</div>
               </div>
               <div class="garment-pills" id="garmentPills"></div>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <div class="card-title"><span class="ic">◎</span> 2. Placement &amp; Hoop Sync</div>
+                <div class="card-title"><span class="ic">◎</span> 2. Placement, Color &amp; Studio Style</div>
               </div>
               <div class="placement-list" id="placementList"></div>
-              <button type="button" class="btn-glow-purple" id="syncGarmentBtn" style="width:100%; margin-top:12px;">
-                ⚡ Apply Optimal DST Settings for This Garment
+
+              <div class="form-2col" style="margin-top:12px;">
+                <label class="field">
+                  <span>Garment Color</span>
+                  <select id="mk3dColor">
+                    <option value="Jet Black" selected>Jet Black</option>
+                    <option value="Deep Navy Blue">Deep Navy Blue</option>
+                    <option value="Crisp White">Crisp White</option>
+                    <option value="Vintage Washed Charcoal">Washed Charcoal</option>
+                    <option value="Cream / Sand">Cream / Sand</option>
+                    <option value="Forest Green">Forest Green</option>
+                    <option value="Burgundy Wine">Burgundy Wine</option>
+                    <option value="Heather Grey">Heather Grey</option>
+                    <option value="Indigo Denim">Indigo Denim</option>
+                    <option value="Royal Blue">Royal Blue</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span>3D Photography Style</span>
+                  <select id="mk3dStyle">
+                    <option value="studio3d" selected>3D Studio Product Render</option>
+                    <option value="macro">Macro Thread Close-Up</option>
+                    <option value="angled3d">3/4 Floating 3D Showcase</option>
+                    <option value="editorial">Streetwear Model Lookbook</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field" style="margin-top:10px;">
+                <span>Extra Direction (Optional)</span>
+                <input type="text" id="mk3dNote" placeholder="e.g. dramatic rim light, heavyweight cotton fleece, 3D puff embroidery" />
+              </label>
+
+              <button type="button" class="act-btn" id="syncGarmentBtn" style="width:100%; justify-content:center; margin-top:10px;">
+                ⚡ Sync Optimal DST Settings to Converter
               </button>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <div class="card-title"><span class="ic">🎨</span> 3. Fabric Color &amp; Fit</div>
+                <div class="card-title"><span class="ic">🔑</span> 3. Qwen AI Engine (Cloud / Render Ready)</div>
+                <span class="mini-tag" id="qwenKeyBadge">Key needed</span>
               </div>
-              <div class="color-picker-row">
-                <div class="swatches" id="garmentColors"></div>
-                <input type="color" id="customGarmentColor" value="#1b1f2a" title="Custom garment color" />
+              <div class="form-2col">
+                <label class="field">
+                  <span>Provider</span>
+                  <select id="qwenProvider">
+                    <option value="dashscope-intl" selected>Qwen DashScope (International)</option>
+                    <option value="dashscope-cn">Qwen DashScope (China)</option>
+                    <option value="openrouter">OpenRouter / OpenAI-Compat</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Qwen Model</span>
+                  <input type="text" id="qwenModel" value="qwen-image-edit-plus" placeholder="qwen-image-edit-plus" />
+                </label>
               </div>
-
-              <div class="slider-field" style="margin-top:14px;">
-                <div class="slider-top"><span>Embroidery Size</span><span class="badge-val" id="mkScaleVal">22%</span></div>
-                <input type="range" id="mkScale" min="8" max="62" value="22" />
-              </div>
-
-              <div class="slider-field">
-                <div class="slider-top"><span>Rotation</span><span class="badge-val" id="mkRotVal">0°</span></div>
-                <input type="range" id="mkRot" min="-45" max="45" value="0" />
-              </div>
-
-              <div class="slider-field">
-                <div class="slider-top"><span>Thread Shadow Depth</span><span class="badge-val" id="mkShadowVal">45%</span></div>
-                <input type="range" id="mkShadow" min="0" max="90" value="45" />
-              </div>
-
-              <label class="check-item" style="margin-top:8px;">
-                <input type="checkbox" id="mkKnockout" checked />
-                <span>Auto-Knockout Stitch Preview Background (Pure Threads)</span>
+              <label class="field" style="margin-top:10px;">
+                <span>Qwen API Key (or set QWEN_API_KEY env var on Render)</span>
+                <input type="password" id="qwenApiKey" placeholder="sk-..." />
               </label>
+              <label class="field" style="margin-top:8px;">
+                <span>Custom Endpoint URL (Optional — leave blank for default)</span>
+                <input type="text" id="qwenEndpoint" placeholder="Auto (DashScope International)" />
+              </label>
+
+              <button type="button" class="btn-start-cta" id="generate3dBtn" style="width:100%; margin-top:14px;">
+                ✦ Generate Photorealistic 3D Mockup →
+              </button>
             </div>
           </div>
 
           <div class="col-right">
             <div class="card">
               <div class="card-head">
-                <div class="card-title"><span class="ic">◉</span> Live Garment Preview <span class="muted" style="font-weight:400; margin-left:6px;">(Drag embroidery to reposition)</span></div>
-                <button type="button" class="btn-glow-purple" id="downloadMockupBtn">⬇ Download Client Mockup PNG</button>
+                <div class="card-title"><span class="ic">◉</span> 3D Photorealistic Mockup Output</div>
+                <a id="download3dMockupBtn" class="btn-glow-purple disabled" style="text-decoration:none;" download>⬇ Download 3D Mockup PNG</a>
               </div>
-              <div class="mockup-stage">
-                <canvas id="mockupCanvas" width="900" height="900"></canvas>
+              <div class="mockup-stage" style="min-height:460px; position:relative;">
+                <div id="mk3dEmpty" class="stage-empty">
+                  <div class="stage-empty-ic">✦</div>
+                  <div>Convert any design in <strong>Converter</strong>, choose one of the <strong>Top 10 garments</strong>, enter your <strong>Qwen API Key</strong>, and click <strong>Generate Photorealistic 3D Mockup</strong>.</div>
+                </div>
+                <img id="mk3dResultImg" class="hidden" style="max-width:100%; max-height:540px; border-radius:12px; box-shadow:0 16px 40px rgba(0,0,0,0.6);" alt="3D Embroidery Mockup" />
+                <div id="mk3dLoading" class="converting-overlay hidden">
+                  <div class="glow-spinner"></div>
+                  <div id="mk3dLoadingText">Qwen AI is rendering your 3D embroidered mockup…</div>
+                </div>
+              </div>
+              <div id="mk3dError" class="muted" style="color:#fca5a5; margin-top:10px;"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">▤</span> Generated 3D Mockups Gallery</div>
+              </div>
+              <div id="mk3dGallery" class="history-grid">
+                <p class="muted">Generated 3D mockups for this session appear here.</p>
               </div>
             </div>
           </div>
