@@ -1,0 +1,179 @@
+[
+  {
+    "id": "classic-tshirt",
+    "name": "Classic T-Shirt",
+    "category": "T-Shirts",
+    "glbUrl": "/assets/garments/tshirt.glb",
+    "thumbnail": "/assets/merch/apparel/classic_tshirt_front.jpg",
+    "defaultColor": "#1c2029",
+    "fabricPreset": "light-woven",
+    "hoop": "100x100",
+    "hat": false,
+    "source": "Verified Blender-baked GLB (bundled)",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.17, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.08], "size": 0.42, "cam": "front" },
+      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.17, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "upper-back", "label": "Upper Back", "dir": [0, 0, -1], "offset": [0, 0.24], "size": 0.26, "cam": "back" },
+      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.06], "size": 0.50, "cam": "back" },
+      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.16], "size": 0.18, "cam": "left" },
+      { "id": "right-sleeve", "label": "Right Sleeve", "dir": [-1, 0, 0], "offset": [0, 0.16], "size": 0.18, "cam": "right" }
+    ]
+  },
+  {
+    "id": "leather-sneaker",
+    "name": "Athletic Sneaker (PBR)",
+    "category": "Footwear",
+    "glbUrl": "https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Assets@main/Models/MaterialsVariantsShoe/glTF-Binary/MaterialsVariantsShoe.glb",
+    "thumbnail": "/garments/sneaker.jpg",
+    "defaultColor": "#e5e7eb",
+    "fabricPreset": "leather",
+    "hoop": "70x50",
+    "hat": false,
+    "source": "Khronos Group glTF-Sample-Assets (verified PBR GLB)",
+    "placements": [
+      { "id": "side-quarter", "label": "Side Quarter Panel", "dir": [0, 0, 1], "offset": [-0.05, 0.02], "size": 0.28, "cam": "front" },
+      { "id": "opposite-side", "label": "Inner Quarter Panel", "dir": [0, 0, -1], "offset": [0.05, 0.02], "size": 0.28, "cam": "back" },
+      { "id": "heel-counter", "label": "Heel Counter", "dir": [-1, 0, 0], "offset": [0, 0.06], "size": 0.20, "cam": "left" }
+    ]
+  },
+  {
+    "id": "hoodie",
+    "name": "Heavyweight Hoodie",
+    "category": "Hoodies",
+    "glbUrl": "/assets/garments/hoodie.glb",
+    "thumbnail": "/assets/merch/apparel/hoodie_front.jpg",
+    "defaultColor": "#181b24",
+    "fabricPreset": "knit",
+    "hoop": "100x100",
+    "hat": false,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/hoodie.glb",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.18, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.10], "size": 0.40, "cam": "front" },
+      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.18, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "upper-back", "label": "Upper Back", "dir": [0, 0, -1], "offset": [0, 0.20], "size": 0.26, "cam": "back" },
+      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.04], "size": 0.52, "cam": "back" },
+      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.06], "size": 0.18, "cam": "left" },
+      { "id": "right-sleeve", "label": "Right Sleeve", "dir": [-1, 0, 0], "offset": [0, 0.06], "size": 0.18, "cam": "right" }
+    ]
+  },
+  {
+    "id": "oversized-hoodie",
+    "name": "Oversized Hoodie",
+    "category": "Hoodies",
+    "glbUrl": "/assets/garments/oversized-hoodie.glb",
+    "thumbnail": null,
+    "defaultColor": "#1b1f2a",
+    "fabricPreset": "knit",
+    "hoop": "130x180",
+    "hat": false,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/oversized-hoodie.glb",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.18, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.08], "size": 0.44, "cam": "front" },
+      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.04], "size": 0.54, "cam": "back" }
+    ]
+  },
+  {
+    "id": "sweatshirt",
+    "name": "Crewneck Sweatshirt",
+    "category": "Sweatshirts",
+    "glbUrl": "/assets/garments/sweatshirt.glb",
+    "thumbnail": null,
+    "defaultColor": "#374151",
+    "fabricPreset": "knit",
+    "hoop": "100x100",
+    "hat": false,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/sweatshirt.glb",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.17, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.08], "size": 0.40, "cam": "front" },
+      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.04], "size": 0.50, "cam": "back" }
+    ]
+  },
+  {
+    "id": "polo-shirt",
+    "name": "Pique Polo Shirt",
+    "category": "Polo Shirts",
+    "glbUrl": "/assets/garments/polo.glb",
+    "thumbnail": "/assets/merch/apparel/polo_front.jpg",
+    "defaultColor": "#142a22",
+    "fabricPreset": "performance-knit",
+    "hoop": "100x100",
+    "hat": false,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/polo.glb",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.18, 0.14], "size": 0.20, "cam": "front" },
+      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.18, 0.14], "size": 0.20, "cam": "front" },
+      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.14], "size": 0.16, "cam": "left" }
+    ]
+  },
+  {
+    "id": "bomber-jacket",
+    "name": "Bomber Jacket",
+    "category": "Jackets",
+    "glbUrl": "/assets/garments/bomber-jacket.glb",
+    "thumbnail": "/garments/jacket.jpg",
+    "defaultColor": "#1e293b",
+    "fabricPreset": "standard",
+    "hoop": "200x200",
+    "hat": false,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/bomber-jacket.glb",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.20, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.20, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.06], "size": 0.54, "cam": "back" },
+      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.10], "size": 0.18, "cam": "left" }
+    ]
+  },
+  {
+    "id": "varsity-jacket",
+    "name": "Varsity Jacket",
+    "category": "Jackets",
+    "glbUrl": "/assets/garments/varsity-jacket.glb",
+    "thumbnail": "/garments/varsity.jpg",
+    "defaultColor": "#5c1a28",
+    "fabricPreset": "standard",
+    "hoop": "200x200",
+    "hat": false,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/varsity-jacket.glb",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest Emblem", "dir": [0, 0, 1], "offset": [0.20, 0.14], "size": 0.24, "cam": "front" },
+      { "id": "full-back", "label": "Full Back Crest", "dir": [0, 0, -1], "offset": [0, 0.06], "size": 0.56, "cam": "back" }
+    ]
+  },
+  {
+    "id": "denim-jacket",
+    "name": "Denim Jacket",
+    "category": "Jackets",
+    "glbUrl": "/assets/garments/denim-jacket.glb",
+    "thumbnail": null,
+    "defaultColor": "#273b56",
+    "fabricPreset": "standard",
+    "hoop": "200x200",
+    "hat": false,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/denim-jacket.glb",
+    "placements": [
+      { "id": "left-chest", "label": "Above Left Pocket", "dir": [0, 0, 1], "offset": [0.20, 0.20], "size": 0.20, "cam": "front" },
+      { "id": "full-back", "label": "Full Back Panel", "dir": [0, 0, -1], "offset": [0, 0.08], "size": 0.52, "cam": "back" }
+    ]
+  },
+  {
+    "id": "baseball-cap",
+    "name": "Structured Baseball Cap",
+    "category": "Headwear",
+    "glbUrl": "/assets/garments/cap.glb",
+    "thumbnail": "/assets/merch/headwear/baseball_cap_front.jpg",
+    "defaultColor": "#1a2744",
+    "fabricPreset": "structured-cap",
+    "hoop": "120x60",
+    "hat": true,
+    "source": "Drop Blender-UV GLB at /public/assets/garments/cap.glb",
+    "placements": [
+      { "id": "front-crown", "label": "Front Crown", "dir": [0, 0.15, 1], "offset": [0, 0.10], "size": 0.34, "cam": "front" },
+      { "id": "left-panel", "label": "Left Side Panel", "dir": [1, 0.1, 0], "offset": [0, 0.06], "size": 0.22, "cam": "left" },
+      { "id": "back-arch", "label": "Back Arch", "dir": [0, 0.1, -1], "offset": [0, 0.08], "size": 0.24, "cam": "back" }
+    ]
+  }
+]

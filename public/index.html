@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZigZag Engine Studio — Pro Photo &amp; PNG to DST</title>
   <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <div class="bg-glow bg-glow-1"></div>
@@ -22,19 +30,22 @@
 
     <nav class="topnav" id="topNav">
       <button type="button" class="nav-pill active" data-view="converter">
-        <span class="ic">⇄</span> Converter
+        <span class="ic">⇄</span> Design Preview
       </button>
-      <button type="button" class="nav-pill" data-view="mockup">
-        <span class="ic">✦</span> 3D AI Mockups
+      <button type="button" class="nav-pill" data-view="dashboard">
+        <span class="ic">◈</span> Mockup Hub
+      </button>
+      <button type="button" class="nav-pill" data-view="garment3d">
+        <span class="ic">✦</span> 3D Garment Studio
+      </button>
+      <button type="button" class="nav-pill" data-view="merch">
+        <span class="ic">🛍</span> Merch Studio (56)
       </button>
       <button type="button" class="nav-pill" data-view="batch">
-        <span class="ic">⧉</span> Batch Processing
+        <span class="ic">⧉</span> Batch
       </button>
       <button type="button" class="nav-pill" data-view="settings">
         <span class="ic">⚙</span> Machine Lab
-      </button>
-      <button type="button" class="nav-pill" data-view="about">
-        <span class="ic">ⓘ</span> About
       </button>
     </nav>
 
@@ -54,9 +65,17 @@
           <span class="side-ic">⌂</span>
           <span>Home</span>
         </button>
-        <button type="button" class="side-item" data-view="mockup">
+        <button type="button" class="side-item" data-view="dashboard">
+          <span class="side-ic">◈</span>
+          <span>Hub</span>
+        </button>
+        <button type="button" class="side-item" data-view="garment3d">
           <span class="side-ic">✦</span>
-          <span>3D AI</span>
+          <span>3D Studio</span>
+        </button>
+        <button type="button" class="side-item" data-view="merch">
+          <span class="side-ic">🛍</span>
+          <span>Merch 50+</span>
         </button>
         <button type="button" class="side-item" data-view="history">
           <span class="side-ic">↺</span>
@@ -320,7 +339,7 @@
                 <a id="dlSizesZip" class="act-btn hidden" download>📐 Multi-Size DST</a>
                 <a id="dlSvg" class="act-btn disabled" download>✎ Traced SVG</a>
                 <a id="openWorksheet" class="act-btn disabled" target="_blank">▤ Worksheet</a>
-                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>✦ Generate 3D AI Mockup</button>
+                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>◈ Open Mockup Studio (3D &amp; 50+ Merch)</button>
                 <button type="button" id="openStudioBtn" class="act-btn act-teal" disabled>↗ Open in ZigZag Studio</button>
               </div>
             </div>
@@ -394,121 +413,296 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW: PHOTOREALISTIC STUDIO MOCKUPS + QWEN 3.8 AI DIRECTOR ==================== -->
-      <section class="view" id="view-mockup">
-        <div class="mockup-grid">
-          <div class="col-left">
-            <div class="card">
-              <div class="card-head">
-                <div class="card-title"><span class="ic">✦</span> 1. Top 10 Photorealistic Garments</div>
-                <span class="mini-tag">Real Studio Photos</span>
-              </div>
-              <div class="garment-pills" id="garmentPills"></div>
+      <!-- ==================== PART 1: POST-GENERATION MOCKUP DASHBOARD ==================== -->
+      <section class="view" id="view-dashboard">
+        <div class="card dash-summary-card">
+          <div class="dash-summary-grid">
+            <div class="dash-preview-box">
+              <img id="dashEmbPreview" class="hidden" alt="Generated Embroidery Preview" />
+              <div id="dashEmbEmpty" class="muted">No embroidery generated yet</div>
             </div>
-
-            <div class="card">
-              <div class="card-head">
-                <div class="card-title"><span class="ic">◎</span> 2. Placement, Garment Color &amp; Stitch Fit</div>
-              </div>
-              <div class="placement-list" id="placementList"></div>
-
-              <div class="color-picker-row" style="margin-top:12px;">
-                <div class="swatches" id="studioColorSwatches"></div>
-                <input type="color" id="mk3dMainColor" value="#eceef2" title="Custom garment fabric color" />
-              </div>
-
-              <div class="slider-field" style="margin-top:12px;">
-                <div class="slider-top"><span>Embroidery Size</span><span class="badge-val" id="mkScaleVal">15%</span></div>
-                <input type="range" id="mkScale" min="6" max="42" value="15" />
-              </div>
-              <div class="form-2col">
-                <div class="slider-field">
-                  <div class="slider-top"><span>Rotation</span><span class="badge-val" id="mkRotVal">0°</span></div>
-                  <input type="range" id="mkRot" min="-35" max="35" value="0" />
-                </div>
-                <div class="slider-field">
-                  <div class="slider-top"><span>Surface Curve</span><span class="badge-val" id="mkCurveVal">4%</span></div>
-                  <input type="range" id="mkCurve" min="0" max="30" value="4" />
-                </div>
-              </div>
-              <div class="form-2col">
-                <div class="slider-field">
-                  <div class="slider-top"><span>Thread Relief</span><span class="badge-val" id="mkReliefVal">1.6</span></div>
-                  <input type="range" id="mkRelief" min="0" max="35" value="16" />
-                </div>
-                <div class="slider-field">
-                  <div class="slider-top"><span>Fabric Fold Blend</span><span class="badge-val" id="mkFoldVal">42%</span></div>
-                  <input type="range" id="mkFold" min="0" max="85" value="42" />
-                </div>
-              </div>
-
-              <label class="check-item" style="margin:6px 0 10px;">
-                <input type="checkbox" id="mkRemoveBg" checked />
-                <span>Strip Preview Frame &amp; Cloth Backdrop (Pure Stitches Only)</span>
-              </label>
-
-              <button type="button" class="act-btn" id="syncGarmentBtn" style="width:100%; justify-content:center;">
-                ⚡ Sync Optimal DST Settings to Converter
-              </button>
+            <div class="dash-info">
+              <div class="dash-kicker">GENERATED EMBROIDERY DESIGN</div>
+              <h2 id="dashDesignName">Upload &amp; Convert a Design First</h2>
+              <div class="dash-meta-row" id="dashDesignMeta">Dimensions · Stitches · Trims</div>
+              <div class="swatches" id="dashDesignColors" style="margin-top:10px;"></div>
             </div>
+            <div class="dash-actions">
+              <a id="dashDlDst" class="act-btn act-primary disabled" download>⬇ Download Original .DST</a>
+              <a id="dashDlZip" class="act-btn disabled" download>📦 All Formats ZIP</a>
+              <button type="button" class="act-btn" data-view="converter">← Back to Converter</button>
+            </div>
+          </div>
+        </div>
 
-            <!-- QWEN 3.8 AI EMBROIDERY DIRECTOR -->
-            <div class="card">
-              <div class="card-head">
-                <div class="card-title"><span class="ic">🤖</span> 3. Qwen 3.8 AI Embroidery Director</div>
-                <span class="mini-tag" id="qwenKeyBadge">Key needed</span>
+        <div class="studio-split-grid">
+          <!-- SECTION A: 3D GARMENT STUDIO -->
+          <div class="studio-hero-card" id="open3DStudioCard">
+            <div class="studio-hero-visual">
+              <img src="/assets/merch/apparel/hoodie_front.jpg" alt="3D Garment Studio" />
+              <span class="studio-pill-badge">SECTION A · INTERACTIVE 3D GLB</span>
+            </div>
+            <div class="studio-hero-body">
+              <h2>3D GARMENT STUDIO</h2>
+              <p class="studio-hero-sub">Experience your embroidery design on realistic 3D garments.</p>
+              <ul class="studio-hero-list">
+                <li>Surface-conforming <code>DecalGeometry</code> + PBR raised thread normal/roughness/sheen shaders</li>
+                <li>Full 360° camera orbit, front/back/left/right presets, macro zoom &amp; custom GLB upload</li>
+                <li>Preserves 100% original embroidery shapes, colors &amp; proportions from every angle</li>
+              </ul>
+              <div class="studio-hero-foot">
+                <span class="mini-tag" id="dash3dCountTag">Checking 3D GLB assets…</span>
+                <button type="button" class="btn-start-cta" data-view="garment3d">Open 3D Garment Studio →</button>
               </div>
-              <div class="form-2col">
-                <label class="field">
-                  <span>LLM Gateway URL</span>
-                  <input type="text" id="llmBaseUrl" value="https://ai-gw.f1arl.com/v1" />
-                </label>
-                <label class="field">
-                  <span>Qwen Model</span>
-                  <select id="llmModel">
-                    <option value="qwen3.8-27B" selected>qwen3.8-27B (Vision + Reason)</option>
-                    <option value="qwen3.6-35b">qwen3.6-35b</option>
-                    <option value="qwen3.6-27B">qwen3.6-27B</option>
-                  </select>
-                </label>
-              </div>
-              <label class="field" style="margin-top:8px;">
-                <span>API Key (or set LLM_API_KEY in Render Environment)</span>
-                <input type="password" id="llmApiKey" placeholder="sk-..." />
-              </label>
-
-              <button type="button" class="btn-start-cta" id="runAiDirectorBtn" style="width:100%; margin-top:12px;">
-                ✦ Analyze Stitches &amp; Suggest Best Colorways →
-              </button>
             </div>
           </div>
 
-          <div class="col-right">
-            <div class="card">
-              <div class="card-head">
-                <div class="card-title"><span class="ic">◉</span> Photorealistic Studio Stage <span class="muted" style="font-weight:400; margin-left:6px;">(Drag embroidery directly on garment)</span></div>
-                <div class="preview-toolbar">
-                  <button type="button" class="act-btn act-primary" style="padding:5px 12px; font-size:11.5px;" id="viewFullBtn">Full Garment</button>
-                  <button type="button" class="act-btn" style="padding:5px 12px; font-size:11.5px;" id="viewMacroBtn">🔍 Macro Thread Zoom</button>
-                </div>
+          <!-- SECTION B: MERCH STUDIO -->
+          <div class="studio-hero-card" id="openMerchStudioCard">
+            <div class="studio-hero-visual">
+              <img src="/assets/merch/bags/tote_front.jpg" alt="Merch Studio" />
+              <span class="studio-pill-badge teal">SECTION B · 50+ MERCH LIBRARY</span>
+            </div>
+            <div class="studio-hero-body">
+              <h2>MERCH STUDIO</h2>
+              <p class="studio-hero-sub">Explore your design on 50+ merchandise and promotional products.</p>
+              <ul class="studio-hero-list">
+                <li>7 categorized product lines: Apparel, Bags, Drinkware, Headwear, Office, Accessories &amp; Home</li>
+                <li>Product-specific 2D compositing: cylindrical mug wrap, curved cap crown &amp; fabric fold lighting</li>
+                <li>Dedicated 3-panel studio editor with color tinting, front/back views &amp; HD PNG export</li>
+              </ul>
+              <div class="studio-hero-foot">
+                <span class="mini-tag" id="dashMerchCountTag">Checking 56 merch templates…</span>
+                <button type="button" class="btn-start-cta" style="background:linear-gradient(135deg,#0f766e,#0284c7);" data-view="merch">Open Merch Studio →</button>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-              <div class="stage3d-wrap" id="stage3dContainer" style="height:auto; min-height:540px;"></div>
+      <!-- ==================== PART 2: DEDICATED 3D GARMENT STUDIO ==================== -->
+      <section class="view" id="view-garment3d">
+        <div class="studio3d-layout">
+          <!-- LEFT: Garment Selector -->
+          <div class="card g3d-left">
+            <div class="card-head">
+              <div class="card-title"><span class="ic">✦</span> 3D Garments (GLB)</div>
+              <button type="button" class="act-btn" style="padding:4px 10px; font-size:11px;" id="g3dUploadGlbBtn">+ Load .GLB</button>
+              <input type="file" id="g3dGlbUpload" accept=".glb,.gltf" hidden />
+            </div>
+            <div id="g3dSelectorList" class="g3d-selector-list"></div>
+          </div>
 
-              <div class="action-row" style="margin-top:12px;">
-                <button type="button" class="act-btn act-primary" id="export3dPngBtn">⬇ Download HD Mockup PNG</button>
-                <button type="button" class="act-btn act-teal" id="export4AngleBtn">⊞ Download 4-Garment Client Lookbook</button>
+          <!-- CENTER: 3D Viewport + Camera Controls + Exports -->
+          <div class="card g3d-center">
+            <div class="card-head" style="flex-wrap:wrap;">
+              <div class="card-title"><span class="ic">◉</span> 3D Garment Studio <span class="muted" style="font-weight:400;">(Orbit 360° · Scroll Zoom · Right-drag Pan)</span></div>
+              <div class="preview-toolbar">
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="front">Front</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="back">Back</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="left">Left</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="right">Right</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="macro">Macro</button>
+                <button type="button" class="tool-btn" id="g3dZoomIn" title="Zoom In">+</button>
+                <button type="button" class="tool-btn" id="g3dZoomOut" title="Zoom Out">−</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="front">Reset</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" id="g3dAutoRotate">↻ Auto</button>
               </div>
             </div>
 
-            <!-- AI DIRECTOR REPORT CARD -->
-            <div class="card" id="aiDirectorCard">
-              <div class="card-head">
-                <div class="card-title"><span class="ic">✦</span> Qwen 3.8 AI Director Report &amp; Best Colorways</div>
-                <span class="mini-tag" id="aiScoreTag">Ready</span>
+            <div class="g3d-viewport-shell">
+              <div id="g3dStage" class="g3d-stage"></div>
+              <div id="g3dLoadingOverlay" class="converting-overlay hidden">
+                <div class="glow-spinner"></div>
+                <div>Loading real 3D GLB garment &amp; projecting embroidery…</div>
               </div>
-              <div id="aiDirectorBody" class="muted" style="line-height:1.6;">
-                Convert any design in <strong>Converter</strong>, then click <strong>Analyze Stitches &amp; Suggest Best Colorways</strong>. Qwen 3.8 Vision inspects your real embroidery stitches, recommends optimal DST parameters, and gives you 3 one-click studio garment colorways that make your thread colors pop.
+              <div id="g3dMissingBanner" class="g3d-missing-overlay hidden"></div>
+            </div>
+
+            <div class="action-row" style="margin-top:12px;">
+              <button type="button" class="act-btn act-primary" id="g3dExportCurrent">⬇ Export Current Angle PNG</button>
+              <button type="button" class="act-btn" id="g3dExportFront">⬇ Export Front View</button>
+              <button type="button" class="act-btn" id="g3dExportBack">⬇ Export Back View</button>
+              <button type="button" class="act-btn act-teal" id="g3dSyncDstBtn">⚡ Sync Optimal DST Settings</button>
+            </div>
+          </div>
+
+          <!-- RIGHT: Garment Customization & Embroidery Mapping -->
+          <div class="card g3d-right">
+            <div class="card-title" style="margin-bottom:10px;"><span class="ic">⚙</span> Garment &amp; Stitch Mapping</div>
+
+            <div class="ctrl-section">
+              <div class="ctrl-label">Garment Color</div>
+              <div class="color-picker-row">
+                <div class="swatches" id="g3dColors"></div>
+                <input type="color" id="g3dCustomColor" value="#1c2029" title="Custom color" />
+              </div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="ctrl-label">Embroidery Placement</div>
+              <div id="g3dPlacements" class="placement-list"></div>
+              <label class="check-item" style="margin-top:8px;">
+                <input type="checkbox" id="g3dClickPlaceToggle" />
+                <span>Click directly on 3D garment to place</span>
+              </label>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="slider-field">
+                <div class="slider-top"><span>Scale</span><span class="badge-val" id="g3dScaleVal">100%</span></div>
+                <input type="range" id="g3dScale" min="40" max="180" value="100" />
+              </div>
+              <div class="form-2col">
+                <div class="slider-field">
+                  <div class="slider-top"><span>Offset X</span><span class="badge-val" id="g3dPosXVal">0</span></div>
+                  <input type="range" id="g3dPosX" min="-30" max="30" value="0" />
+                </div>
+                <div class="slider-field">
+                  <div class="slider-top"><span>Offset Y</span><span class="badge-val" id="g3dPosYVal">0</span></div>
+                  <input type="range" id="g3dPosY" min="-30" max="30" value="0" />
+                </div>
+              </div>
+              <div class="slider-field">
+                <div class="slider-top"><span>Rotation</span><span class="badge-val" id="g3dRotVal">0°</span></div>
+                <input type="range" id="g3dRot" min="-180" max="180" value="0" />
+              </div>
+              <div class="slider-field">
+                <div class="slider-top"><span>3D Raised Stitch Intensity</span><span class="badge-val" id="g3dIntensityVal">1.6</span></div>
+                <input type="range" id="g3dStitchIntensity" min="2" max="35" value="16" />
+              </div>
+              <label class="check-item">
+                <input type="checkbox" id="g3dPreserveColors" checked />
+                <span>Preserve Original Thread Colors</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PART 3 & 4: DEDICATED MERCH STUDIO (56 PRODUCTS) ==================== -->
+      <section class="view" id="view-merch">
+        <!-- Library View -->
+        <div id="merchLibraryScreen">
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-head" style="flex-wrap:wrap;">
+              <div>
+                <div class="card-title"><span class="ic">🛍</span> MERCH STUDIO — 56 Product Mockup Library</div>
+                <div class="muted" id="merchManifestSummary" style="margin-top:4px;">Loading catalog…</div>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="merchSearchInput" class="search-input" placeholder="Search mug, tote, cap, hoodie…" />
+                <label class="check-item"><input type="checkbox" id="merchOnlyReadyToggle" /><span>Ready Photos Only</span></label>
+              </div>
+            </div>
+            <div class="merch-cat-bar" id="merchCategoryTabs"></div>
+          </div>
+          <div class="merch-grid" id="merchProductGrid"></div>
+        </div>
+
+        <!-- Dedicated 3-Panel Merch Mockup Editor -->
+        <div id="merchEditorScreen" class="hidden">
+          <div class="merch-editor-layout">
+            <!-- LEFT PANEL -->
+            <div class="card g3d-left">
+              <div class="card-head">
+                <button type="button" class="act-btn" style="padding:5px 11px; font-size:12px;" id="merchBackToLibBtn">← Library</button>
+                <div class="seg-toggle">
+                  <button type="button" class="seg-btn active" id="meFrontBtn">Front</button>
+                  <button type="button" class="seg-btn" id="meBackBtn">Back</button>
+                </div>
+              </div>
+              <div class="ctrl-label" style="margin-bottom:8px;">Category Products</div>
+              <div id="meCategorySiblings" class="g3d-selector-list"></div>
+            </div>
+
+            <!-- CENTER PANEL -->
+            <div class="card g3d-center">
+              <div class="card-head">
+                <div>
+                  <div class="card-title" id="meProductTitle">Product Mockup</div>
+                  <div class="muted" id="meProductCategory"></div>
+                </div>
+                <div class="preview-toolbar">
+                  <button type="button" class="tool-btn" id="meZoomOut">−</button>
+                  <span class="zoom-pill" id="meZoomVal">100%</span>
+                  <button type="button" class="tool-btn" id="meZoomIn">+</button>
+                  <button type="button" class="tool-btn" id="meZoomReset">⛶</button>
+                  <button type="button" class="btn-glow-purple" id="meExportBtn">⬇ Download Mockup PNG</button>
+                </div>
+              </div>
+              <div class="merch-canvas-stage">
+                <canvas id="merchCanvas" width="1024" height="1024"></canvas>
+              </div>
+            </div>
+
+            <!-- RIGHT PANEL -->
+            <div class="card g3d-right">
+              <div class="card-title" style="margin-bottom:10px;"><span class="ic">✎</span> Logo Placement Editor</div>
+
+              <div class="ctrl-section hidden" id="mePresetsGroup">
+                <div class="ctrl-label">Placement Presets</div>
+                <div id="mePresets" class="placement-list"></div>
+              </div>
+
+              <div class="ctrl-section">
+                <div class="slider-field">
+                  <div class="slider-top"><span>Logo Size</span><span class="badge-val" id="meSizeVal">22%</span></div>
+                  <input type="range" id="meSize" min="6" max="55" value="22" />
+                </div>
+                <div class="form-2col">
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Pos X</span><span class="badge-val" id="meXVal">50%</span></div>
+                    <input type="range" id="meX" min="10" max="90" value="50" />
+                  </div>
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Pos Y</span><span class="badge-val" id="meYVal">50%</span></div>
+                    <input type="range" id="meY" min="10" max="90" value="50" />
+                  </div>
+                </div>
+                <div class="form-2col">
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Rotation</span><span class="badge-val" id="meRotVal">0°</span></div>
+                    <input type="range" id="meRot" min="-45" max="45" value="0" />
+                  </div>
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Curvature</span><span class="badge-val" id="meCurveVal">4%</span></div>
+                    <input type="range" id="meCurve" min="0" max="30" value="4" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="ctrl-section" id="meColorGroup">
+                <div class="ctrl-label">Product Color</div>
+                <div class="color-picker-row">
+                  <div class="swatches" id="meColors"></div>
+                  <input type="color" id="meCustomColor" value="#181b24" />
+                </div>
+              </div>
+
+              <div class="ctrl-section form-2col">
+                <label class="field">
+                  <span>Finish Mode</span>
+                  <select id="meFinish">
+                    <option value="embroidery" selected>Stitched Embroidery</option>
+                    <option value="print">Printed Ink Finish</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Background</span>
+                  <select id="meBg">
+                    <option value="studio" selected>Studio Dark</option>
+                    <option value="white">Clean White</option>
+                    <option value="grey">Soft Grey</option>
+                    <option value="dark">Deep Black</option>
+                  </select>
+                </label>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+                <button type="button" class="act-btn" style="justify-content:center;" id="meUploadPhotoBtn">📷 Upload Product Photo for Slot</button>
+                <input type="file" id="meUploadPhotoInput" accept=".png,.jpg,.jpeg,.webp" hidden />
+                <button type="button" class="act-btn" style="justify-content:center;" id="meResetBtn">↺ Reset Placement</button>
               </div>
             </div>
           </div>

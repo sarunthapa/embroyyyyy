@@ -33,7 +33,12 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.avif': 'image/avif',
   '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
+  '.hdr': 'application/octet-stream',
   '.zip': 'application/zip',
   '.dst': 'application/octet-stream',
   '.pes': 'application/octet-stream',
@@ -714,6 +719,51 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/capabilities') {
       const caps = await getCapabilities();
       return sendJson(res, 200, caps);
+    }
+
+    if (req.method === 'GET' && pathname === '/api/assets-manifest') {
+      const checkAsset = (relUrl) => {
+        if (!relUrl) return false;
+        if (/^https?:\/\//i.test(relUrl)) return true;
+        const clean = relUrl.replace(/^\/+/, '');
+        const full = path.resolve(PUBLIC_DIR, clean);
+        return full.startsWith(PUBLIC_DIR) && fs.existsSync(full);
+      };
+
+      const garmentsCatPath = path.join(PUBLIC_DIR, 'assets', 'garments', 'catalog.json');
+      const merchCatPath = path.join(PUBLIC_DIR, 'assets', 'merch', 'catalog.json');
+
+      const garments = fs.existsSync(garmentsCatPath)
+        ? JSON.parse(fs.readFileSync(garmentsCatPath, 'utf8')).map((g) => ({
+            ...g,
+            available: checkAsset(g.glbUrl),
+            thumbnailAvailable: checkAsset(g.thumbnail),
+          }))
+        : [];
+
+      const merch = fs.existsSync(merchCatPath)
+        ? JSON.parse(fs.readFileSync(merchCatPath, 'utf8')).map((m) => ({
+            ...m,
+            available: checkAsset(m.image),
+            backAvailable: checkAsset(m.backImage),
+          }))
+        : [];
+
+      return sendJson(res, 200, {
+        ok: true,
+        garments: {
+          total: garments.length,
+          availableCount: garments.filter((g) => g.available).length,
+          missingCount: garments.filter((g) => !g.available).length,
+          items: garments,
+        },
+        merch: {
+          total: merch.length,
+          availableCount: merch.filter((m) => m.available).length,
+          missingCount: merch.filter((m) => !m.available).length,
+          items: merch,
+        },
+      });
     }
 
     if (req.method === 'GET' && pathname === '/api/history') {
