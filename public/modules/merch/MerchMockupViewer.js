@@ -129,12 +129,15 @@ export class MerchMockupViewer {
       productColor: 'original',
     };
 
-    const imgUrl = overrideUrl || (side === 'back' && product.backAvailable ? product.backImage : product.image);
+    const rawUrl = overrideUrl || (side === 'back' && product.backAvailable ? product.backImage : product.image);
     if (!overrideUrl && !(side === 'back' ? product.backAvailable : product.available)) {
       this.productImg = null;
       this.render();
       return false;
     }
+    const imgUrl = /^https?:\/\//i.test(rawUrl) && !rawUrl.startsWith('blob:')
+      ? `/api/proxy-asset?url=${encodeURIComponent(rawUrl)}`
+      : rawUrl;
 
     if (this.imgCache.has(imgUrl)) {
       this.productImg = this.imgCache.get(imgUrl);

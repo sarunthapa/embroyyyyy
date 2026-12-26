@@ -766,6 +766,48 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // Strict allowlisted remote asset proxy (only URLs declared in catalog.json) for CORS-safe Canvas export
+    if (req.method === 'GET' && pathname === '/api/proxy-asset') {
+      const targetUrl = url.searchParams.get('url') || '';
+      if (!/^https:\/\//i.test(targetUrl)) {
+        res.writeHead(400);
+        return res.end('Invalid URL');
+      }
+      const merchCatPath = path.join(PUBLIC_DIR, 'assets', 'merch', 'catalog.json');
+      const garmentsCatPath = path.join(PUBLIC_DIR, 'assets', 'garments', 'catalog.json');
+      const allowed = new Set();
+      for (const p of [merchCatPath, garmentsCatPath]) {
+        if (fs.existsSync(p)) {
+          for (const row of JSON.parse(fs.readFileSync(p, 'utf8'))) {
+            if (row.image) allowed.add(row.image);
+            if (row.backImage) allowed.add(row.backImage);
+            if (row.thumbnail) allowed.add(row.thumbnail);
+            if (row.glbUrl) allowed.add(row.glbUrl);
+          }
+        }
+      }
+      if (!allowed.has(targetUrl)) {
+        res.writeHead(403);
+        return res.end('Asset URL not in catalog allowlist');
+      }
+      const upstream = await fetch(targetUrl, {
+        headers: { 'User-Agent': 'AntigravityStudio/1.0' },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!upstream.ok) {
+        res.writeHead(upstream.status);
+        return res.end('Upstream asset error');
+      }
+      const ct = upstream.headers.get('content-type') || 'application/octet-stream';
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.writeHead(200, {
+        'Content-Type': ct,
+        'Cache-Control': 'public, max-age=86400',
+        'Access-Control-Allow-Origin': '*',
+      });
+      return res.end(buf);
+    }
+
     if (req.method === 'GET' && pathname === '/api/history') {
       return sendJson(res, 200, { items: listHistory().slice(0, MAX_HISTORY) });
     }

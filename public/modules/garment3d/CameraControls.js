@@ -21,11 +21,24 @@ export class CameraControls {
     this.controls.enablePan = true;
     this.controls.minDistance = 0.85;
     this.controls.maxDistance = 6.5;
+    // Lock vertical tilt so the garment stays upright and never flips/spins erratically
+    this.controls.minPolarAngle = Math.PI * 0.22;
+    this.controls.maxPolarAngle = Math.PI * 0.78;
     this.controls.autoRotate = false;
-    this.controls.autoRotateSpeed = 1.6;
+    this.controls.autoRotateSpeed = 1.2;
     this.controls.target.set(0, 0.05, 0);
 
     this.anim = null;
+  }
+
+  setHorizontalAngleDeg(deg) {
+    this.anim = null;
+    const rad = (deg * Math.PI) / 180;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const radius = Math.hypot(offset.x, offset.z) || 2.75;
+    this.camera.position.x = this.controls.target.x + Math.sin(rad) * radius;
+    this.camera.position.z = this.controls.target.z + Math.cos(rad) * radius;
+    this.controls.update();
   }
 
   setAutoRotate(enabled) {

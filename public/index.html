@@ -506,8 +506,14 @@
                 <button type="button" class="tool-btn" id="g3dZoomIn" title="Zoom In">+</button>
                 <button type="button" class="tool-btn" id="g3dZoomOut" title="Zoom Out">−</button>
                 <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="front">Reset</button>
-                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" id="g3dAutoRotate">↻ Auto</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" id="g3dAutoRotate">↻ Steady Spin</button>
               </div>
+            </div>
+
+            <div class="turntable-bar">
+              <span>Turntable Angle (0°–360°):</span>
+              <input type="range" id="g3dTurntableAngle" min="0" max="360" value="0" />
+              <span class="badge-val" id="g3dTurntableVal">0°</span>
             </div>
 
             <div class="g3d-viewport-shell">

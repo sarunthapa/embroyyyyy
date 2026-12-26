@@ -126,6 +126,16 @@ export class Garment3DStudio {
       this.viewer.cameraControls.setAutoRotate(next);
       e.currentTarget.classList.toggle('act-primary', next);
     });
+    const ttSlider = q('#g3dTurntableAngle');
+    if (ttSlider) {
+      ttSlider.addEventListener('input', (e) => {
+        const deg = Number(e.target.value);
+        q('#g3dTurntableVal').textContent = `${deg}°`;
+        this.viewer.cameraControls.setAutoRotate(false);
+        q('#g3dAutoRotate').classList.remove('act-primary');
+        this.viewer.cameraControls.setHorizontalAngleDeg(deg);
+      });
+    }
 
     // Custom GLB upload (lets user test ANY Blender/Sketchfab GLB garment right in the browser!)
     const glbInput = q('#g3dGlbUpload');

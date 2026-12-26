@@ -21,11 +21,32 @@
     ]
   },
   {
+    "id": "hoodie",
+    "name": "Heavyweight Hoodie",
+    "category": "Hoodies",
+    "glbUrl": "https://cdn.jsdelivr.net/gh/stealthcrsh/ai-3d-studio@main/examples/glb-static/hoodie.glb",
+    "thumbnail": "/assets/merch/apparel/hoodie_front.jpg",
+    "defaultColor": "#1b1f2a",
+    "fabricPreset": "knit",
+    "hoop": "100x100",
+    "hat": false,
+    "source": "Verified Static 3D Hoodie GLB (CDN)",
+    "placements": [
+      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.16, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.10], "size": 0.38, "cam": "front" },
+      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.16, 0.14], "size": 0.22, "cam": "front" },
+      { "id": "upper-back", "label": "Upper Back", "dir": [0, 0, -1], "offset": [0, 0.20], "size": 0.26, "cam": "back" },
+      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.04], "size": 0.50, "cam": "back" },
+      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.08], "size": 0.18, "cam": "left" },
+      { "id": "right-sleeve", "label": "Right Sleeve", "dir": [-1, 0, 0], "offset": [0, 0.08], "size": 0.18, "cam": "right" }
+    ]
+  },
+  {
     "id": "leather-sneaker",
     "name": "Athletic Sneaker (PBR)",
     "category": "Footwear",
     "glbUrl": "https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Assets@main/Models/MaterialsVariantsShoe/glTF-Binary/MaterialsVariantsShoe.glb",
-    "thumbnail": "/garments/sneaker.jpg",
+    "thumbnail": "/assets/merch/accessories/sneaker_front.jpg",
     "defaultColor": "#e5e7eb",
     "fabricPreset": "leather",
     "hoop": "70x50",
@@ -38,58 +59,81 @@
     ]
   },
   {
-    "id": "hoodie",
-    "name": "Heavyweight Hoodie",
-    "category": "Hoodies",
-    "glbUrl": "/assets/garments/hoodie.glb",
-    "thumbnail": "/assets/merch/apparel/hoodie_front.jpg",
-    "defaultColor": "#181b24",
-    "fabricPreset": "knit",
-    "hoop": "100x100",
+    "id": "tote-bag-3d",
+    "name": "Canvas Tote Bag (3D)",
+    "category": "Bags",
+    "glbUrl": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/models/tote-bag.glb",
+    "thumbnail": "/assets/merch/bags/tote_front.jpg",
+    "defaultColor": "#e7dec8",
+    "fabricPreset": "standard",
+    "hoop": "180x180",
     "hat": false,
-    "source": "Drop Blender-UV GLB at /public/assets/garments/hoodie.glb",
+    "source": "themarkstudio CC0-1.0 3D Mockup (CDN)",
     "placements": [
-      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.18, 0.14], "size": 0.22, "cam": "front" },
-      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.10], "size": 0.40, "cam": "front" },
-      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.18, 0.14], "size": 0.22, "cam": "front" },
-      { "id": "upper-back", "label": "Upper Back", "dir": [0, 0, -1], "offset": [0, 0.20], "size": 0.26, "cam": "back" },
-      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.04], "size": 0.52, "cam": "back" },
-      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.06], "size": 0.18, "cam": "left" },
-      { "id": "right-sleeve", "label": "Right Sleeve", "dir": [-1, 0, 0], "offset": [0, 0.06], "size": 0.18, "cam": "right" }
+      { "id": "front-center", "label": "Center Front", "dir": [0, 0, 1], "offset": [0, -0.08], "size": 0.44, "cam": "front" },
+      { "id": "back-center", "label": "Center Back", "dir": [0, 0, -1], "offset": [0, -0.08], "size": 0.44, "cam": "back" }
     ]
   },
   {
-    "id": "oversized-hoodie",
-    "name": "Oversized Hoodie",
-    "category": "Hoodies",
-    "glbUrl": "/assets/garments/oversized-hoodie.glb",
-    "thumbnail": null,
-    "defaultColor": "#1b1f2a",
-    "fabricPreset": "knit",
-    "hoop": "130x180",
+    "id": "coffee-mug-3d",
+    "name": "Ceramic Coffee Mug (3D)",
+    "category": "Drinkware",
+    "glbUrl": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/models/mug.glb",
+    "thumbnail": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/mug.webp",
+    "defaultColor": "#f3f4f6",
+    "fabricPreset": "standard",
+    "hoop": "100x100",
     "hat": false,
-    "source": "Drop Blender-UV GLB at /public/assets/garments/oversized-hoodie.glb",
+    "source": "themarkstudio CC0-1.0 3D Mockup (CDN)",
     "placements": [
-      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.18, 0.14], "size": 0.22, "cam": "front" },
-      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.08], "size": 0.44, "cam": "front" },
-      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.04], "size": 0.54, "cam": "back" }
+      { "id": "front-wrap", "label": "Front Wrap", "dir": [0, 0, 1], "offset": [0, 0], "size": 0.46, "cam": "front" },
+      { "id": "back-wrap", "label": "Opposite Side", "dir": [0, 0, -1], "offset": [0, 0], "size": 0.46, "cam": "back" }
     ]
   },
   {
-    "id": "sweatshirt",
-    "name": "Crewneck Sweatshirt",
-    "category": "Sweatshirts",
-    "glbUrl": "/assets/garments/sweatshirt.glb",
-    "thumbnail": null,
-    "defaultColor": "#374151",
-    "fabricPreset": "knit",
+    "id": "water-bottle-3d",
+    "name": "Insulated Water Bottle (3D)",
+    "category": "Drinkware",
+    "glbUrl": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/models/water-bottle.glb",
+    "thumbnail": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/water-bottle.webp",
+    "defaultColor": "#1e293b",
+    "fabricPreset": "standard",
     "hoop": "100x100",
     "hat": false,
-    "source": "Drop Blender-UV GLB at /public/assets/garments/sweatshirt.glb",
+    "source": "themarkstudio CC0-1.0 3D Mockup (CDN)",
     "placements": [
-      { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.17, 0.14], "size": 0.22, "cam": "front" },
-      { "id": "center-chest", "label": "Center Chest", "dir": [0, 0, 1], "offset": [0, 0.08], "size": 0.40, "cam": "front" },
-      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.04], "size": 0.50, "cam": "back" }
+      { "id": "front-body", "label": "Front Cylinder", "dir": [0, 0, 1], "offset": [0, -0.05], "size": 0.36, "cam": "front" },
+      { "id": "back-body", "label": "Back Cylinder", "dir": [0, 0, -1], "offset": [0, -0.05], "size": 0.36, "cam": "back" }
+    ]
+  },
+  {
+    "id": "coffee-cup-3d",
+    "name": "Travel Coffee Cup (3D)",
+    "category": "Drinkware",
+    "glbUrl": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/models/coffee-cup.glb",
+    "thumbnail": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/coffee-cup.webp",
+    "defaultColor": "#f4f4f5",
+    "fabricPreset": "standard",
+    "hoop": "100x100",
+    "hat": false,
+    "source": "themarkstudio CC0-1.0 3D Mockup (CDN)",
+    "placements": [
+      { "id": "front-sleeve", "label": "Front Cup", "dir": [0, 0, 1], "offset": [0, 0], "size": 0.40, "cam": "front" }
+    ]
+  },
+  {
+    "id": "phone-case-3d",
+    "name": "Phone Case (3D)",
+    "category": "Accessories",
+    "glbUrl": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/models/phone-case.glb",
+    "thumbnail": "https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/phone-case.webp",
+    "defaultColor": "#18181b",
+    "fabricPreset": "standard",
+    "hoop": "100x100",
+    "hat": false,
+    "source": "themarkstudio CC0-1.0 3D Mockup (CDN)",
+    "placements": [
+      { "id": "back-center", "label": "Back Center", "dir": [0, 0, 1], "offset": [0, -0.06], "size": 0.42, "cam": "front" }
     ]
   },
   {
@@ -105,8 +149,7 @@
     "source": "Drop Blender-UV GLB at /public/assets/garments/polo.glb",
     "placements": [
       { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.18, 0.14], "size": 0.20, "cam": "front" },
-      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.18, 0.14], "size": 0.20, "cam": "front" },
-      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.14], "size": 0.16, "cam": "left" }
+      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.18, 0.14], "size": 0.20, "cam": "front" }
     ]
   },
   {
@@ -114,7 +157,7 @@
     "name": "Bomber Jacket",
     "category": "Jackets",
     "glbUrl": "/assets/garments/bomber-jacket.glb",
-    "thumbnail": "/garments/jacket.jpg",
+    "thumbnail": "/assets/merch/apparel/bomber_jacket_front.jpg",
     "defaultColor": "#1e293b",
     "fabricPreset": "standard",
     "hoop": "200x200",
@@ -122,9 +165,7 @@
     "source": "Drop Blender-UV GLB at /public/assets/garments/bomber-jacket.glb",
     "placements": [
       { "id": "left-chest", "label": "Left Chest", "dir": [0, 0, 1], "offset": [0.20, 0.14], "size": 0.22, "cam": "front" },
-      { "id": "right-chest", "label": "Right Chest", "dir": [0, 0, 1], "offset": [-0.20, 0.14], "size": 0.22, "cam": "front" },
-      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.06], "size": 0.54, "cam": "back" },
-      { "id": "left-sleeve", "label": "Left Sleeve", "dir": [1, 0, 0], "offset": [0, 0.10], "size": 0.18, "cam": "left" }
+      { "id": "full-back", "label": "Full Back", "dir": [0, 0, -1], "offset": [0, 0.06], "size": 0.54, "cam": "back" }
     ]
   },
   {
@@ -132,7 +173,7 @@
     "name": "Varsity Jacket",
     "category": "Jackets",
     "glbUrl": "/assets/garments/varsity-jacket.glb",
-    "thumbnail": "/garments/varsity.jpg",
+    "thumbnail": "/assets/merch/apparel/varsity_jacket_front.jpg",
     "defaultColor": "#5c1a28",
     "fabricPreset": "standard",
     "hoop": "200x200",
@@ -141,22 +182,6 @@
     "placements": [
       { "id": "left-chest", "label": "Left Chest Emblem", "dir": [0, 0, 1], "offset": [0.20, 0.14], "size": 0.24, "cam": "front" },
       { "id": "full-back", "label": "Full Back Crest", "dir": [0, 0, -1], "offset": [0, 0.06], "size": 0.56, "cam": "back" }
-    ]
-  },
-  {
-    "id": "denim-jacket",
-    "name": "Denim Jacket",
-    "category": "Jackets",
-    "glbUrl": "/assets/garments/denim-jacket.glb",
-    "thumbnail": null,
-    "defaultColor": "#273b56",
-    "fabricPreset": "standard",
-    "hoop": "200x200",
-    "hat": false,
-    "source": "Drop Blender-UV GLB at /public/assets/garments/denim-jacket.glb",
-    "placements": [
-      { "id": "left-chest", "label": "Above Left Pocket", "dir": [0, 0, 1], "offset": [0.20, 0.20], "size": 0.20, "cam": "front" },
-      { "id": "full-back", "label": "Full Back Panel", "dir": [0, 0, -1], "offset": [0, 0.08], "size": 0.52, "cam": "back" }
     ]
   },
   {
@@ -171,9 +196,7 @@
     "hat": true,
     "source": "Drop Blender-UV GLB at /public/assets/garments/cap.glb",
     "placements": [
-      { "id": "front-crown", "label": "Front Crown", "dir": [0, 0.15, 1], "offset": [0, 0.10], "size": 0.34, "cam": "front" },
-      { "id": "left-panel", "label": "Left Side Panel", "dir": [1, 0.1, 0], "offset": [0, 0.06], "size": 0.22, "cam": "left" },
-      { "id": "back-arch", "label": "Back Arch", "dir": [0, 0.1, -1], "offset": [0, 0.08], "size": 0.24, "cam": "back" }
+      { "id": "front-crown", "label": "Front Crown", "dir": [0, 0.15, 1], "offset": [0, 0.10], "size": 0.34, "cam": "front" }
     ]
   }
 ]
