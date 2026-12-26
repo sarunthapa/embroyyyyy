@@ -1,3 +1,5 @@
+import { TOP10_3D_GARMENTS, Studio3DViewer } from './studio3d.js';
+
 const $ = (id) => document.getElementById(id);
 
 const RASTER_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
@@ -58,6 +60,7 @@ function switchView(viewId) {
   if (viewId === 'history') loadHistory();
   if (viewId === 'presets') renderPresets();
   if (viewId === 'batch') renderBatchView();
+  if (viewId === 'mockup') ensureStudio3D();
 }
 
 document.querySelectorAll('[data-view]').forEach((btn) => {
@@ -85,8 +88,11 @@ async function initEngine() {
     if (!state.studioAvailable) {
       $('openStudioBtn').classList.add('hidden');
     }
-    if (health.qwenConfigured && $('qwenKeyBadge')) {
+    if ((health.llmConfigured || health.qwenConfigured) && $('qwenKeyBadge')) {
       $('qwenKeyBadge').textContent = 'Server Key Active';
+    }
+    if (health.defaultLlmBaseUrl && $('llmBaseUrl') && !$('llmBaseUrl').value) {
+      $('llmBaseUrl').value = health.defaultLlmBaseUrl;
     }
 
     populateMachinesAndFabrics();
@@ -544,6 +550,9 @@ function showResult(job) {
   }
   $('openStudioBtn').disabled = !state.studioAvailable;
   $('tryOnGarmentBtn').disabled = !job.files.preview;
+  if (studio3d && job.files.preview) {
+    studio3d.setStitchPreviewUrl(`${job.files.preview}?t=${Date.now()}`);
+  }
 
   // Radial gauge + Stitch Statistics
   const st = job.stats || {};
@@ -782,62 +791,62 @@ $('openStudioBtn').addEventListener('click', async () => {
 loadShopLimits();
 initEngine();
 
-// ------------------------------------------------ Top 10 3D AI Garment Mockup Studio (Qwen API)
-const TOP10_GARMENTS = [
-  { id: 'hoodie', name: 'Heavyweight Hoodie', icon: '🧥', fabric: 'knit', hat: false, placements: [{ label: 'Left Chest (95×95 mm)', hoop: '100x100' }, { label: 'Center Front (180×180 mm)', hoop: '180x180' }, { label: 'Oversized Back (260×260 mm)', hoop: '260x260' }] },
-  { id: 'jacket', name: 'Denim / Bomber Jacket', icon: '🧥', fabric: 'standard', hat: false, placements: [{ label: 'Full Jacket Back (280×280 mm)', hoop: '280x280' }, { label: 'Left Chest (100×100 mm)', hoop: '100x100' }] },
-  { id: 'cap', name: 'Baseball Cap', icon: '🧢', fabric: 'structured-cap', hat: true, placements: [{ label: '3D Puff Front Crown (120×58 mm)', hoop: '120x60' }, { label: 'Side Panel (60×45 mm)', hoop: '70x50' }] },
-  { id: 'varsity', name: 'Varsity Jacket', icon: '🏈', fabric: 'standard', hat: false, placements: [{ label: 'Left Chest Emblem (110×110 mm)', hoop: '110x110' }, { label: 'Full Back Crest (280×280 mm)', hoop: '280x280' }] },
-  { id: 'tshirt', name: 'Streetwear T-Shirt', icon: '👕', fabric: 'light-woven', hat: false, placements: [{ label: 'Left Chest (90×90 mm)', hoop: '100x100' }, { label: 'Center Chest (170×170 mm)', hoop: '180x180' }] },
-  { id: 'polo', name: 'Pique Polo Shirt', icon: '👔', fabric: 'performance-knit', hat: false, placements: [{ label: 'Left Chest (90×90 mm)', hoop: '100x100' }, { label: 'Sleeve Cuff (65×40 mm)', hoop: '70x50' }] },
-  { id: 'shoes', name: 'Sneakers / Shoes', icon: '👟', fabric: 'standard', hat: false, placements: [{ label: 'Side Quarter Panel (65×45 mm)', hoop: '70x50' }, { label: 'Heel Counter (45×45 mm)', hoop: '50x50' }] },
-  { id: 'beanie', name: 'Ribbed Knit Beanie', icon: '🧶', fabric: 'knit', hat: true, placements: [{ label: 'Front Folded Cuff (95×48 mm)', hoop: '100x50' }] },
-  { id: 'tote', name: 'Heavy Canvas Tote Bag', icon: '👜', fabric: 'standard', hat: false, placements: [{ label: 'Center Front Panel (180×180 mm)', hoop: '180x180' }] },
-  { id: 'backpack', name: 'Backpack / Patch', icon: '🎒', fabric: 'standard', hat: false, placements: [{ label: 'Front Pocket (120×120 mm)', hoop: '120x120' }, { label: 'Merrowed Patch (90×90 mm)', hoop: '100x100' }] },
-];
+// ------------------------------------------------ Interactive 3D WebGL Studio + Qwen 3.8 AI Director
+let studio3d = null;
+let activeGarmentIdx = 0;
+let activePlacementIdx = 0;
 
-const mk3dState = {
-  garmentIdx: 0,
-  placementIdx: 0,
-  gallery: [],
-};
+function ensureStudio3D() {
+  if (!studio3d) {
+    const container = $('stage3dContainer');
+    if (!container) return;
+    studio3d = new Studio3DViewer(container);
+    if (state.currentJob?.files?.preview) {
+      studio3d.setStitchPreviewUrl(`${state.currentJob.files.preview}?t=${Date.now()}`);
+    }
+  } else {
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+  }
+}
 
-function init3DMockupStudio() {
-  // Restore saved Qwen settings
+function init3DMockupAndDirector() {
   try {
-    const saved = JSON.parse(localStorage.getItem('zigzag_qwen_cfg') || '{}');
-    if (saved.provider) $('qwenProvider').value = saved.provider;
-    if (saved.model) $('qwenModel').value = saved.model;
-    if (saved.apiKey) { $('qwenApiKey').value = saved.apiKey; $('qwenKeyBadge').textContent = 'Key Saved'; }
-    if (saved.endpoint) $('qwenEndpoint').value = saved.endpoint;
+    const saved = JSON.parse(localStorage.getItem('zigzag_llm_cfg') || '{}');
+    if (saved.baseUrl) $('llmBaseUrl').value = saved.baseUrl;
+    if (saved.model) $('llmModel').value = saved.model;
+    if (saved.apiKey) { $('llmApiKey').value = saved.apiKey; $('qwenKeyBadge').textContent = 'Key Saved'; }
   } catch {}
 
-  const saveQwenCfg = () => {
+  const saveLlmCfg = () => {
     const cfg = {
-      provider: $('qwenProvider').value,
-      model: $('qwenModel').value.trim(),
-      apiKey: $('qwenApiKey').value.trim(),
-      endpoint: $('qwenEndpoint').value.trim(),
+      baseUrl: $('llmBaseUrl').value.trim(),
+      model: $('llmModel').value,
+      apiKey: $('llmApiKey').value.trim(),
     };
-    localStorage.setItem('zigzag_qwen_cfg', JSON.stringify(cfg));
+    localStorage.setItem('zigzag_llm_cfg', JSON.stringify(cfg));
     $('qwenKeyBadge').textContent = cfg.apiKey ? 'Key Saved' : 'Key needed';
   };
-  for (const id of ['qwenProvider', 'qwenModel', 'qwenApiKey', 'qwenEndpoint']) {
-    $(id).addEventListener('change', saveQwenCfg);
-    $(id).addEventListener('input', saveQwenCfg);
+  for (const id of ['llmBaseUrl', 'llmModel', 'llmApiKey']) {
+    $(id).addEventListener('change', saveLlmCfg);
+    $(id).addEventListener('input', saveLlmCfg);
   }
 
   const renderGarments = () => {
     const box = $('garmentPills');
     box.innerHTML = '';
-    TOP10_GARMENTS.forEach((g, idx) => {
+    TOP10_3D_GARMENTS.forEach((g, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `garment-btn ${mk3dState.garmentIdx === idx ? 'active' : ''}`;
+      btn.className = `garment-btn ${activeGarmentIdx === idx ? 'active' : ''}`;
       btn.innerHTML = `<span>${g.icon}</span><span>${g.name}</span>`;
       btn.addEventListener('click', () => {
-        mk3dState.garmentIdx = idx;
-        mk3dState.placementIdx = 0;
+        activeGarmentIdx = idx;
+        activePlacementIdx = 0;
+        ensureStudio3D();
+        studio3d.setGarment(g.id);
+        $('mk3dMainColor').value = g.defaultColor;
+        $('mk3dAccentColor').value = g.accentColor;
+        reset3DSliders();
         renderGarments();
         renderPlacements();
       });
@@ -848,50 +857,82 @@ function init3DMockupStudio() {
   const renderPlacements = () => {
     const box = $('placementList');
     box.innerHTML = '';
-    const g = TOP10_GARMENTS[mk3dState.garmentIdx];
+    const g = TOP10_3D_GARMENTS[activeGarmentIdx];
     g.placements.forEach((p, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `place-btn ${mk3dState.placementIdx === idx ? 'active' : ''}`;
+      btn.className = `place-btn ${activePlacementIdx === idx ? 'active' : ''}`;
       btn.textContent = p.label;
       btn.addEventListener('click', () => {
-        mk3dState.placementIdx = idx;
+        activePlacementIdx = idx;
+        ensureStudio3D();
+        studio3d.setPlacement(idx);
+        reset3DSliders();
         renderPlacements();
       });
       box.appendChild(btn);
     });
   };
 
-  const renderGallery = () => {
-    const box = $('mk3dGallery');
-    if (mk3dState.gallery.length === 0) {
-      box.innerHTML = '<p class="muted">Generated 3D mockups for this session appear here.</p>';
-      return;
-    }
-    box.innerHTML = '';
-    for (const item of mk3dState.gallery) {
-      const card = document.createElement('div');
-      card.className = 'hist-card';
-      card.innerHTML = `
-        <img class="hist-img" src="${item.url}" alt="" />
-        <div class="preset-name">${item.garment}</div>
-        <div class="preset-desc">${item.color} · ${item.placement} (${item.durationSec}s)</div>
-      `;
-      card.addEventListener('click', () => {
-        $('mk3dEmpty').classList.add('hidden');
-        $('mk3dResultImg').src = item.url;
-        $('mk3dResultImg').classList.remove('hidden');
-        $('download3dMockupBtn').href = `${item.url}?download=1`;
-        $('download3dMockupBtn').download = item.filename;
-        $('download3dMockupBtn').classList.remove('disabled');
-      });
-      box.appendChild(card);
-    }
+  const reset3DSliders = () => {
+    $('mkScale').value = 100; $('mkScaleVal').textContent = '100%';
+    $('mkOffX').value = 0; $('mkOffXVal').textContent = '0';
+    $('mkOffY').value = 0; $('mkOffYVal').textContent = '0';
   };
 
+  $('mk3dMainColor').addEventListener('input', (e) => { ensureStudio3D(); studio3d.setColors(e.target.value, null); });
+  $('mk3dAccentColor').addEventListener('input', (e) => { ensureStudio3D(); studio3d.setColors(null, e.target.value); });
+  $('mk3dFabricKind').addEventListener('change', (e) => { ensureStudio3D(); studio3d.setFabricKind(e.target.value); });
+  $('mk3dLight').addEventListener('change', (e) => { ensureStudio3D(); studio3d.setLighting(e.target.value); });
+
+  $('mkScale').addEventListener('input', (e) => {
+    ensureStudio3D();
+    studio3d.scaleMult = Number(e.target.value) / 100;
+    $('mkScaleVal').textContent = `${e.target.value}%`;
+    studio3d._rebuildEmbroideryMesh();
+  });
+  $('mkRelief').addEventListener('input', (e) => {
+    ensureStudio3D();
+    studio3d.relief = Number(e.target.value) / 10;
+    $('mkReliefVal').textContent = studio3d.relief.toFixed(1);
+    studio3d._rebuildEmbroideryMesh();
+  });
+  $('mkOffX').addEventListener('input', (e) => {
+    ensureStudio3D();
+    studio3d.offsetX = Number(e.target.value) / 100;
+    $('mkOffXVal').textContent = e.target.value;
+    studio3d._rebuildEmbroideryMesh();
+  });
+  $('mkOffY').addEventListener('input', (e) => {
+    ensureStudio3D();
+    studio3d.offsetY = Number(e.target.value) / 100;
+    $('mkOffYVal').textContent = e.target.value;
+    studio3d._rebuildEmbroideryMesh();
+  });
+
+  document.querySelectorAll('[data-cam]').forEach((btn) => {
+    btn.addEventListener('click', () => { ensureStudio3D(); studio3d.setCameraAngle(btn.dataset.cam); });
+  });
+  $('toggleSpinBtn').addEventListener('click', () => {
+    ensureStudio3D();
+    studio3d.autoSpin = !studio3d.autoSpin;
+    $('toggleSpinBtn').classList.toggle('act-primary', studio3d.autoSpin);
+  });
+
+  $('export3dPngBtn').addEventListener('click', () => {
+    ensureStudio3D();
+    const base = state.currentJob?.baseName || 'embroidery';
+    studio3d.exportSnapshot(`${base}_${studio3d.garmentId}_3d.png`);
+  });
+  $('export4AngleBtn').addEventListener('click', () => {
+    ensureStudio3D();
+    const base = state.currentJob?.baseName || 'embroidery';
+    studio3d.export4AngleSheet(`${base}_${studio3d.garmentId}_4angle_sheet.png`);
+  });
+
   $('syncGarmentBtn').addEventListener('click', () => {
-    const g = TOP10_GARMENTS[mk3dState.garmentIdx];
-    const p = g.placements[mk3dState.placementIdx] || g.placements[0];
+    const g = TOP10_3D_GARMENTS[activeGarmentIdx];
+    const p = g.placements[activePlacementIdx] || g.placements[0];
     $('fabric').value = g.fabric;
     $('hatMode').checked = Boolean(g.hat);
     updateHoopsForMachine(p.hoop);
@@ -899,57 +940,98 @@ function init3DMockupStudio() {
     switchView('converter');
   });
 
-  $('generate3dBtn').addEventListener('click', async () => {
-    $('mk3dError').textContent = '';
+  // Qwen 3.8 AI Embroidery Director
+  $('runAiDirectorBtn').addEventListener('click', async () => {
     if (!state.currentJob) {
-      $('mk3dError').textContent = 'First upload and convert an image in the Converter tab so we have your real embroidery stitches.';
+      $('aiDirectorBody').innerHTML = '<span style="color:#fca5a5;">Convert an image in the Converter tab first so Qwen 3.8 can inspect your actual stitches.</span>';
       return;
     }
-    const g = TOP10_GARMENTS[mk3dState.garmentIdx];
-    const p = g.placements[mk3dState.placementIdx] || g.placements[0];
-    $('mk3dLoading').classList.remove('hidden');
-    $('generate3dBtn').disabled = true;
-    $('mk3dLoadingText').textContent = `Qwen AI is rendering your 3D ${$('mk3dColor').value} ${g.name}…`;
+    const g = TOP10_3D_GARMENTS[activeGarmentIdx];
+    const p = g.placements[activePlacementIdx] || g.placements[0];
+    $('runAiDirectorBtn').disabled = true;
+    $('aiScoreTag').textContent = 'Analyzing…';
+    $('aiDirectorBody').innerHTML = '<div style="display:flex;align-items:center;gap:10px;"><div class="glow-spinner" style="width:20px;height:20px;"></div><span>Qwen 3.8 Vision is inspecting your embroidery stitches &amp; directing 3D colorways…</span></div>';
 
     try {
-      const res = await fetch('/api/mockup-3d', {
+      const res = await fetch('/api/ai-director', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           jobId: state.currentJob.jobId,
           garment: g.name,
           placement: p.label,
-          color: $('mk3dColor').value,
-          style: $('mk3dStyle').value,
-          customNote: $('mk3dNote').value.trim(),
-          provider: $('qwenProvider').value,
-          model: $('qwenModel').value.trim(),
-          apiKey: $('qwenApiKey').value.trim(),
-          endpoint: $('qwenEndpoint').value.trim(),
+          baseUrl: $('llmBaseUrl').value.trim(),
+          model: $('llmModel').value,
+          apiKey: $('llmApiKey').value.trim(),
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        $('mk3dError').textContent = data.error || '3D Mockup generation failed';
-        addLog(`3D Mockup failed: ${data.error}`, 'err');
-      } else {
-        const m = data.mockup;
-        $('mk3dEmpty').classList.add('hidden');
-        $('mk3dResultImg').src = `${m.url}?t=${Date.now()}`;
-        $('mk3dResultImg').classList.remove('hidden');
-        $('download3dMockupBtn').href = `${m.url}?download=1`;
-        $('download3dMockupBtn').download = m.filename;
-        $('download3dMockupBtn').classList.remove('disabled');
-        mk3dState.gallery.unshift(m);
-        renderGallery();
-        addLog(`Generated 3D ${m.color} ${m.garment} mockup via ${m.model} in ${m.durationSec}s.`, 'ok');
+        $('aiScoreTag').textContent = 'Error';
+        $('aiDirectorBody').innerHTML = `<span style="color:#fca5a5;">${data.error || 'AI Director failed'}</span>`;
+        addLog(`AI Director error: ${data.error}`, 'err');
+        return;
       }
+
+      const r = data.report;
+      $('aiScoreTag').textContent = `Score ${r.score ?? '—'}/100 · ${data.durationSec}s`;
+
+      const tipsHtml = (r.critique || []).map((t) => `<li style="margin:4px 0;">${t}</li>`).join('');
+      const cwHtml = (r.bestColorways || []).map((c, idx) => `
+        <button type="button" class="ai-cw-btn" data-cw="${idx}">
+          <div class="ai-cw-dots">
+            <span class="ai-cw-dot" style="background:${c.hex};"></span>
+            <span class="ai-cw-dot" style="background:${c.accentHex || c.hex};"></span>
+          </div>
+          <div style="font-size:12.5px; font-weight:700;">${c.name}</div>
+          <div style="font-size:11px; color:var(--muted); margin-top:3px;">${c.reason || ''}</div>
+        </button>
+      `).join('');
+
+      $('aiDirectorBody').innerHTML = `
+        <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:6px;">${r.headline || 'Embroidery Audit Complete'}</div>
+        <ul style="padding-left:18px; color:#d1d5db; font-size:12.5px; margin-bottom:10px;">${tipsHtml}</ul>
+        <div style="font-size:12px; font-weight:600; color:#c4b5fd;">Click an AI-Directed Colorway to Recolor the 3D Garment Instantly:</div>
+        <div class="ai-colorway-row">${cwHtml}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+          <button type="button" class="btn-glow-purple" id="applyAiFixBtn">⚡ Apply AI DST Settings to Converter</button>
+        </div>
+        ${r.higgsfieldPrompt ? `<div class="ai-prompt-box"><strong>open-higgsfield-skills Studio Prompt:</strong><br/>${r.higgsfieldPrompt}</div>` : ''}
+      `;
+
+      document.querySelectorAll('[data-cw]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cw = r.bestColorways[Number(btn.dataset.cw)];
+          ensureStudio3D();
+          studio3d.setColors(cw.hex, cw.accentHex || cw.hex);
+          $('mk3dMainColor').value = cw.hex;
+          $('mk3dAccentColor').value = cw.accentHex || cw.hex;
+          addLog(`Applied AI colorway "${cw.name}" (${cw.hex}) to 3D ${g.name}.`, 'ok');
+        });
+      });
+
+      const fixBtn = $('applyAiFixBtn');
+      if (fixBtn && r.recommendedSettings) {
+        fixBtn.addEventListener('click', () => {
+          const s = r.recommendedSettings;
+          if (s.fabric) $('fabric').value = s.fabric;
+          if (s.hoop) updateHoopsForMachine(s.hoop);
+          if (typeof s.hat === 'boolean') $('hatMode').checked = s.hat;
+          if (typeof s.overSewn === 'boolean') $('overSewn').checked = s.overSewn;
+          if (s.fillStyle) $('fillStyle').value = s.fillStyle;
+          if (s.pullComp) $('pullComp').value = s.pullComp;
+          if (s.spacing) $('spacing').value = s.spacing;
+          addLog(`Applied Qwen 3.8 recommended DST settings (${s.fabric}, ${s.hoop} mm).`, 'ok');
+          switchView('converter');
+        });
+      }
+
+      addLog(`Qwen 3.8 AI Director scored design ${r.score}/100 and suggested ${(r.bestColorways || []).length} 3D colorways.`, 'ok');
     } catch (err) {
-      $('mk3dError').textContent = err.message;
-      addLog(`3D Mockup error: ${err.message}`, 'err');
+      $('aiScoreTag').textContent = 'Error';
+      $('aiDirectorBody').innerHTML = `<span style="color:#fca5a5;">${err.message}</span>`;
     } finally {
-      $('mk3dLoading').classList.add('hidden');
-      $('generate3dBtn').disabled = false;
+      $('runAiDirectorBtn').disabled = false;
     }
   });
 
@@ -958,4 +1040,4 @@ function init3DMockupStudio() {
   renderPlacements();
 }
 
-init3DMockupStudio();
+init3DMockupAndDirector();

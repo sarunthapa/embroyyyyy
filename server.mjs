@@ -465,6 +465,77 @@ async function callOpenAICompatibleImage({ apiKey, endpoint, model, imageDataUrl
   throw new Error(`No image returned by endpoint: ${JSON.stringify(data).slice(0, 300)}`);
 }
 
+async function callAiEmbroideryDirector({ apiKey, baseUrl, model, imageDataUrl, garment, placement, stats }) {
+  const endpoint = `${(baseUrl || 'https://ai-gw.f1arl.com/v1').replace(/\/+$/, '')}/chat/completions`;
+  const paletteStr = (stats?.colors || []).slice(0, 12).map((c) => `${c.hex} (${c.stitches} st)`).join(', ');
+  const systemPrompt = [
+    'You are a Master Commercial Embroidery Digitizer & 3D Creative Director trained on ZigZag embroidery engineering and open-higgsfield-skills studio photography.',
+    'Analyze the provided stitched embroidery preview image and stitch metrics, then respond with ONLY valid raw JSON (no markdown fences, no commentary outside JSON) matching this exact schema:',
+    '{',
+    '  "score": 0-100,',
+    '  "headline": "short 6-10 word studio verdict",',
+    '  "critique": ["concise actionable embroidery tip 1", "tip 2", "tip 3"],',
+    '  "recommendedSettings": {',
+    '    "fabric": "standard|light-woven|thin-cap|structured-cap|knit|performance-knit|pile|leather",',
+    '    "hoop": "e.g. 100x100 or 120x60 or 260x260",',
+    '    "hat": true or false,',
+    '    "overSewn": true or false,',
+    '    "fillStyle": "tatami|natural|fur|thread-painting",',
+    '    "pullComp": "0.20",',
+    '    "spacing": "0.40"',
+    '  },',
+    '  "bestColorways": [',
+    '    { "name": "Colorway Name", "hex": "#16181f", "accentHex": "#262b38", "reason": "why threads pop on this fabric" },',
+    '    { "name": "Colorway 2", "hex": "#...", "accentHex": "#...", "reason": "..." },',
+    '    { "name": "Colorway 3", "hex": "#...", "accentHex": "#...", "reason": "..." }',
+    '  ],',
+    '  "higgsfieldPrompt": "a studio-grade open-higgsfield-skills 3D product photography prompt preserving every thread color and shape"',
+    '}',
+  ].join('\n');
+
+  const userText = [
+    `Target Garment: ${garment} (${placement})`,
+    `Measured Size: ${stats?.widthMm || '?'} x ${stats?.heightMm || '?'} mm`,
+    `Total Stitches: ${stats?.stitches || '?'} | Colors: ${stats?.colorCount || '?'} | Trims: ${stats?.trims ?? '?'}`,
+    `Current Fabric: ${stats?.fabric || 'standard'}`,
+    paletteStr ? `Thread Palette: ${paletteStr}` : '',
+    'Inspect the embroidery preview carefully and return ONLY the JSON object.',
+  ].filter(Boolean).join('\n');
+
+  const content = imageDataUrl
+    ? [{ type: 'text', text: userText }, { type: 'image_url', image_url: { url: imageDataUrl } }]
+    : userText;
+
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: model || 'qwen3.8-27B',
+      max_tokens: 1800,
+      temperature: 0.3,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content },
+      ],
+    }),
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.error?.message || data.message || `LLM Gateway HTTP ${resp.status}`);
+  }
+  const msg = data?.choices?.[0]?.message || {};
+  const rawText = (msg.content || '').trim();
+  const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    throw new Error(`LLM did not return valid JSON. Raw: ${rawText.slice(0, 240)}`);
+  }
+  return JSON.parse(jsonMatch[0]);
+}
+
 async function saveGeneratedImage(imageRef, destPath) {
   if (imageRef.startsWith('data:')) {
     const m = imageRef.match(/^data:[^;]+;base64,(.+)$/);
@@ -493,6 +564,61 @@ const server = http.createServer(async (req, res) => {
         machineCount: caps.machines.length,
         fabricCount: caps.fabrics.length,
         qwenConfigured: Boolean(process.env.QWEN_API_KEY || process.env.DASHSCOPE_API_KEY),
+        llmConfigured: Boolean(process.env.LLM_API_KEY || process.env.QWEN_API_KEY),
+        defaultLlmBaseUrl: process.env.LLM_BASE_URL || 'https://ai-gw.f1arl.com/v1',
+        defaultLlmModel: process.env.LLM_MODEL || 'qwen3.8-27B',
+      });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/ai-director') {
+      const raw = await readBody(req, 20 * 1024 * 1024);
+      const payload = JSON.parse(raw.toString('utf8'));
+      const {
+        jobId,
+        garment = 'Heavyweight Hoodie',
+        placement = 'Left Chest',
+        apiKey: clientKey = '',
+        baseUrl: clientBaseUrl = '',
+        model: clientModel = '',
+      } = payload;
+
+      if (!/^[a-zA-Z0-9_-]+$/.test(jobId || '')) {
+        return sendJson(res, 400, { error: 'Convert an embroidery design first before running AI Director.' });
+      }
+      const apiKey = (clientKey || process.env.LLM_API_KEY || process.env.QWEN_API_KEY || '').trim();
+      if (!apiKey) {
+        return sendJson(res, 400, { error: 'Missing LLM API key. Enter your Qwen API key (or set LLM_API_KEY on Render).' });
+      }
+
+      const jobDir = path.join(OUTPUTS_DIR, jobId);
+      const previewPath = path.join(jobDir, 'preview.png');
+      const metaPath = path.join(jobDir, 'meta.json');
+      let meta = {};
+      try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')); } catch {}
+
+      let imageDataUrl = null;
+      if (fs.existsSync(previewPath)) {
+        imageDataUrl = `data:image/png;base64,${fs.readFileSync(previewPath).toString('base64')}`;
+      }
+
+      const t0 = Date.now();
+      const baseUrl = (clientBaseUrl || process.env.LLM_BASE_URL || 'https://ai-gw.f1arl.com/v1').trim();
+      const model = (clientModel || process.env.LLM_MODEL || 'qwen3.8-27B').trim();
+      const report = await callAiEmbroideryDirector({
+        apiKey,
+        baseUrl,
+        model,
+        imageDataUrl,
+        garment,
+        placement,
+        stats: meta.stats,
+      });
+
+      return sendJson(res, 200, {
+        ok: true,
+        model,
+        durationSec: Number(((Date.now() - t0) / 1000).toFixed(2)),
+        report,
       });
     }
 
