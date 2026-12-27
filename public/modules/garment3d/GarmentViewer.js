@@ -174,6 +174,20 @@ export class GarmentViewer {
 
     const root = gltf.scene;
 
+    // Remove embedded human mannequin/avatar helper meshes (e.g. Avatar_Mannequin in hoodie.glb)
+    // so only the garment itself is normalized, shaded, and projected with embroidery
+    const removeList = [];
+    root.traverse((obj) => {
+      const nm = (obj.name || '').toLowerCase();
+      if (nm.includes('avatar') || nm.includes('mannequin')) {
+        removeList.push(obj);
+      }
+    });
+    removeList.forEach((obj) => {
+      if (obj.parent) obj.parent.remove(obj);
+      if (obj.isMesh) obj.geometry?.dispose();
+    });
+
     // Normalize any Blender/Sketchfab GLB cleanly to 1.65 world units tall and centered at origin
     root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(root);

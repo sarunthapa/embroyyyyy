@@ -48,29 +48,81 @@ async function compositeProductToCanvas(canvas, product, tintHex = null) {
     const work = document.createElement('canvas');
     work.width = W; work.height = H;
     const wctx = work.getContext('2d', { willReadFrequently: true });
-    wctx.drawImage(img, 0, 0, W, H);
+
+    // Preserve aspect ratio with slight studio breathing room when rendering inside cards
+    const isTransparentCard = Boolean(product.transparentBg ?? product.cutout);
+    const pad = isTransparentCard ? 0 : Math.round(W * 0.04);
+    const availW = W - pad * 2;
+    const availH = H - pad * 2;
+    const scale = Math.min(availW / img.width, availH / img.height);
+    const drawImgW = Math.round(img.width * scale);
+    const drawImgH = Math.round(img.height * scale);
+    const ox = Math.round((W - drawImgW) * 0.5);
+    const oy = Math.round((H - drawImgH) * 0.5);
+    wctx.drawImage(img, ox, oy, drawImgW, drawImgH);
 
     const imgData = wctx.getImageData(0, 0, W, H);
     const d = imgData.data;
-    const bgR = d[0], bgG = d[1], bgB = d[2];
 
-    // Optional clean cutout for staged cluster items + optional luminance-preserving color tinting
-    if (product.cutout) {
+    // Sample actual background color from top-left pixel inside drawn image
+    const sampleIdx = (oy * W + ox) * 4;
+    const bgR = d[sampleIdx], bgG = d[sampleIdx + 1], bgB = d[sampleIdx + 2];
+    const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+
+    // Smart edge-aware flood-fill background removal (both cluster cutouts AND unified dark gallery cards)
+    const shouldCutout = product.removeBg !== false;
+    if (shouldCutout) {
+      const thresh = product.cutoutThresh || (bgLuma > 180 ? 26 : 48);
       const visited = new Uint8Array(W * H);
-      const q = [0, W - 1, (H - 1) * W, W * H - 1];
-      for (const idx of q) visited[idx] = 1;
+      const bgMask = new Uint8Array(W * H);
+      const q = [];
+      const enqueue = (idx) => {
+        if (idx >= 0 && idx < W * H && !visited[idx]) {
+          visited[idx] = 1;
+          q.push(idx);
+        }
+      };
+
+      // Seed all 4 border edges + any product-specific interior hole seeds (e.g. tote handles)
+      for (let x = 0; x < W; x += 2) { enqueue(x); enqueue((H - 1) * W + x); }
+      for (let y = 0; y < H; y += 2) { enqueue(y * W); enqueue(y * W + W - 1); }
+      if (Array.isArray(product.holeSeeds)) {
+        for (const [hx, hy] of product.holeSeeds) {
+          const sx = Math.max(0, Math.min(W - 1, Math.round(ox + drawImgW * hx)));
+          const sy = Math.max(0, Math.min(H - 1, Math.round(oy + drawImgH * hy)));
+          enqueue(sy * W + sx);
+        }
+      }
+
       let head = 0;
       while (head < q.length) {
         const cur = q[head++];
         const p = cur * 4;
-        const dist = Math.hypot(d[p] - bgR, d[p + 1] - bgG, d[p + 2] - bgB);
-        if (dist < 44) {
+        const a = d[p + 3];
+        const dist = a < 16 ? 0 : Math.hypot(d[p] - bgR, d[p + 1] - bgG, d[p + 2] - bgB);
+        if (dist < thresh) {
+          bgMask[cur] = 1;
           d[p + 3] = 0;
           const x = cur % W, y = (cur - x) / W;
           if (x > 0 && !visited[cur - 1]) { visited[cur - 1] = 1; q.push(cur - 1); }
           if (x < W - 1 && !visited[cur + 1]) { visited[cur + 1] = 1; q.push(cur + 1); }
           if (y > 0 && !visited[cur - W]) { visited[cur - W] = 1; q.push(cur - W); }
           if (y < H - 1 && !visited[cur + W]) { visited[cur + W] = 1; q.push(cur + W); }
+        }
+      }
+
+      // Soft 1-px anti-aliased edge feathering to remove dark/light halo fringe
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const idx = y * W + x;
+          if (bgMask[idx]) continue;
+          const touchesBg = bgMask[idx - 1] || bgMask[idx + 1] || bgMask[idx - W] || bgMask[idx + W];
+          if (touchesBg) {
+            const p = idx * 4;
+            const dist = Math.hypot(d[p] - bgR, d[p + 1] - bgG, d[p + 2] - bgB);
+            const fade = Math.max(0.15, Math.min(1, (dist - thresh * 0.72) / (thresh * 0.65)));
+            d[p + 3] = Math.round(d[p + 3] * fade);
+          }
         }
       }
     }
@@ -83,10 +135,10 @@ async function compositeProductToCanvas(canvas, product, tintHex = null) {
         const r = d[i], g = d[i + 1], b = d[i + 2];
         const distBg = Math.hypot(r - bgR, g - bgG, b - bgB);
         const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        if (distBg < 36 || luma < 0.25) continue;
-        const mask = Math.min(1, (distBg - 36) / 40) * 0.92;
-        const fold = Math.min(1.22, luma / 0.78);
-        const lift = Math.pow(Math.max(0, luma - 0.65), 2) * 52;
+        if (bgLuma < 80 && (distBg < 34 || luma < 0.22)) continue;
+        const mask = bgLuma < 80 ? Math.min(1, (distBg - 34) / 38) * 0.93 : 0.90;
+        const fold = Math.min(1.24, luma / 0.76);
+        const lift = Math.pow(Math.max(0, luma - 0.62), 2) * 58;
         d[i] = Math.round(r * (1 - mask) + Math.min(255, tr * fold + lift) * mask);
         d[i + 1] = Math.round(g * (1 - mask) + Math.min(255, tg * fold + lift) * mask);
         d[i + 2] = Math.round(b * (1 - mask) + Math.min(255, tb * fold + lift) * mask);
@@ -94,35 +146,42 @@ async function compositeProductToCanvas(canvas, product, tintHex = null) {
     }
     wctx.putImageData(imgData, 0, 0);
 
-    if (!product.cutout) {
-      // Soft dark-purple radial card fill behind non-cutout items
-      const bg = ctx.createRadialGradient(W * 0.5, H * 0.45, W * 0.1, W * 0.5, H * 0.5, W * 0.65);
-      bg.addColorStop(0, '#1e1834');
-      bg.addColorStop(1, '#0e0b19');
+    if (!isTransparentCard) {
+      // Uniform dark-violet studio product vignette + soft ground contact shadow
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.42, W * 0.08, W * 0.5, H * 0.52, W * 0.68);
+      bg.addColorStop(0, '#261f3f');
+      bg.addColorStop(0.62, '#151126');
+      bg.addColorStop(1, '#0d0a18');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
+
+      const floor = ctx.createRadialGradient(W * 0.5, H * 0.88, W * 0.04, W * 0.5, H * 0.88, W * 0.38);
+      floor.addColorStop(0, 'rgba(0, 0, 0, 0.56)');
+      floor.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = floor;
+      ctx.fillRect(0, H * 0.72, W, H * 0.28);
     }
     ctx.drawImage(work, 0, 0);
 
     // Composite curved/perspective-aware embroidered LL logo onto exact product region
-    const isLightSurface = activeTint
+    const isLightSurface = activeTint && activeTint !== 'original'
       ? ((hexToRgb(activeTint)[0] * 0.299 + hexToRgb(activeTint)[1] * 0.587 + hexToRgb(activeTint)[2] * 0.114) > 145)
       : Boolean(product.lightSurface);
     const logo = isLightSurface ? darkLogoCanvas : lightLogoCanvas;
     const lp = product.placement;
-    const drawW = W * lp.w;
+    const drawW = drawImgW * lp.w;
     const drawH = drawW;
 
     const layer = document.createElement('canvas');
     layer.width = W; layer.height = H;
     const lctx = layer.getContext('2d');
     lctx.save();
-    lctx.translate(W * lp.x, H * lp.y);
+    lctx.translate(ox + drawImgW * lp.x, oy + drawImgH * lp.y);
     lctx.rotate(((lp.rot || 0) * Math.PI) / 180);
-    lctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
-    lctx.shadowBlur = 3.5;
-    lctx.shadowOffsetX = 1.2;
-    lctx.shadowOffsetY = 2.0;
+    lctx.shadowColor = isLightSurface ? 'rgba(15, 10, 28, 0.34)' : 'rgba(0, 0, 0, 0.55)';
+    lctx.shadowBlur = 3.2;
+    lctx.shadowOffsetX = 1.0;
+    lctx.shadowOffsetY = 1.8;
 
     const slices = (lp.curve || 0) > 0.01 ? 20 : 1;
     for (let i = 0; i < slices; i++) {
@@ -147,11 +206,11 @@ async function compositeProductToCanvas(canvas, product, tintHex = null) {
     const sctx = shade.getContext('2d');
     sctx.drawImage(layer, 0, 0);
     sctx.globalCompositeOperation = 'source-in';
-    sctx.filter = 'grayscale(100%) contrast(140%) brightness(115%)';
+    sctx.filter = 'grayscale(100%) contrast(135%) brightness(118%)';
     sctx.drawImage(work, 0, 0);
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = 0.34;
+    ctx.globalAlpha = isLightSurface ? 0.28 : 0.32;
     ctx.drawImage(shade, 0, 0);
     ctx.restore();
   } catch {
@@ -162,16 +221,16 @@ async function compositeProductToCanvas(canvas, product, tintHex = null) {
 
 // ==================== MERCH GALLERY CATALOG (100% REAL DISTINCT VISUAL ASSETS) ====================
 const GALLERY_PRODUCTS = [
-  { id: 'classic-tshirt', name: 'Classic T-Shirt', category: 'Apparel', image: '/assets/merch/apparel/classic_tshirt_front.jpg', lightSurface: true, tint: '#f3f4f6', placement: { x: 0.50, y: 0.43, w: 0.29, curve: 0.03 }, colors: ['#f3f4f6', '#18181f', '#1e293b', '#4c1d95'] },
-  { id: 'backpack', name: 'Streetwear Backpack', category: 'Bags', image: '/assets/merch/bags/backpack_front.jpg', lightSurface: false, tint: '#1b1d28', placement: { x: 0.50, y: 0.41, w: 0.26, curve: 0.05 }, colors: ['#1b1d28', '#312e81', '#14532d', '#e5e0d8'] },
-  { id: 'baseball-cap', name: 'Baseball Cap', category: 'Headwear', image: '/assets/merch/headwear/baseball_cap_front.jpg', lightSurface: false, tint: '#191a24', placement: { x: 0.52, y: 0.43, w: 0.27, rot: -5, curve: 0.14 }, colors: ['#191a24', '#1e3a5f', '#4c1d95', '#e5e0d8'] },
-  { id: 'water-bottle', name: 'Insulated Bottle', category: 'Drinkware', image: 'https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/water-bottle.webp', lightSurface: true, tint: 'original', placement: { x: 0.50, y: 0.54, w: 0.22, curve: 0.18 }, colors: ['original', '#18181f', '#581c87', '#f3f4f6'] },
-  { id: 'canvas-tote-bag', name: 'Canvas Tote Bag', category: 'Bags', image: '/assets/merch/bags/tote_front.jpg', lightSurface: true, tint: 'original', placement: { x: 0.50, y: 0.62, w: 0.34, curve: 0.03 }, colors: ['original', '#18181f', '#3b0764', '#14532d'] },
-  { id: 'ceramic-mug', name: 'Ceramic Mug', category: 'Drinkware', image: 'https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/mug.webp', lightSurface: true, tint: 'original', placement: { x: 0.48, y: 0.53, w: 0.30, curve: 0.16 }, colors: ['original', '#18181f', '#4c1d95'] },
-  { id: 'hoodie', name: 'Heavyweight Hoodie', category: 'Apparel', image: '/assets/merch/apparel/hoodie_front.jpg', lightSurface: false, tint: '#1a1b26', placement: { x: 0.58, y: 0.43, w: 0.19, curve: 0.04 }, colors: ['#1a1b26', '#f3f4f6', '#3b0764', '#14532d'] },
-  { id: 'varsity-jacket', name: 'Varsity Jacket', category: 'Apparel', image: '/assets/merch/apparel/varsity_jacket_front.jpg', lightSurface: true, tint: 'original', placement: { x: 0.61, y: 0.39, w: 0.19, curve: 0.04 }, colors: ['original', '#1e1b2e', '#5c1a28'] },
-  { id: 'beanie', name: 'Ribbed Beanie', category: 'Headwear', image: '/assets/merch/headwear/beanie_front.jpg', lightSurface: false, tint: '#2b194d', placement: { x: 0.50, y: 0.69, w: 0.25, curve: 0.10 }, colors: ['#2b194d', '#18181f', '#e5e0d8'] },
-  { id: 'polo-shirt', name: 'Pique Polo Shirt', category: 'Apparel', image: '/assets/merch/apparel/polo_front.jpg', lightSurface: true, tint: 'original', placement: { x: 0.59, y: 0.39, w: 0.18, curve: 0.03 }, colors: ['original', '#18181f', '#1e3a5f', '#3b0764'] },
+  { id: 'classic-tshirt', name: 'Classic T-Shirt', category: 'Apparel', image: '/assets/merch/apparel/classic_tshirt_front.jpg', lightSurface: true, tint: '#f3f4f6', placement: { x: 0.50, y: 0.43, w: 0.28, curve: 0.03 }, colors: ['#f3f4f6', '#242636', '#1e293b', '#4c1d95'] },
+  { id: 'backpack', name: 'Streetwear Backpack', category: 'Bags', image: '/assets/merch/bags/backpack_front.jpg', lightSurface: false, tint: '#232534', holeSeeds: [[0.50, 0.14]], placement: { x: 0.50, y: 0.40, w: 0.26, curve: 0.05 }, colors: ['#232534', '#312e81', '#1b4332', '#e5e0d8'] },
+  { id: 'baseball-cap', name: 'Baseball Cap', category: 'Headwear', image: '/assets/merch/headwear/baseball_cap_front.jpg', lightSurface: false, tint: '#232534', placement: { x: 0.52, y: 0.44, w: 0.27, rot: -5, curve: 0.14 }, colors: ['#232534', '#1e3a5f', '#4c1d95', '#e5e0d8'] },
+  { id: 'water-bottle', name: 'Insulated Bottle', category: 'Drinkware', image: 'https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/water-bottle.webp', lightSurface: false, tint: '#1b1d28', cutoutThresh: 20, placement: { x: 0.50, y: 0.55, w: 0.21, curve: 0.18 }, colors: ['#1b1d28', 'original', '#581c87', '#f3f4f6'] },
+  { id: 'canvas-tote-bag', name: 'Canvas Tote Bag', category: 'Bags', image: '/assets/merch/bags/tote_front.jpg', lightSurface: true, tint: 'original', holeSeeds: [[0.49, 0.28]], placement: { x: 0.50, y: 0.63, w: 0.34, curve: 0.03 }, colors: ['original', '#232534', '#3b0764', '#1b4332'] },
+  { id: 'ceramic-mug', name: 'Ceramic Mug', category: 'Drinkware', image: 'https://cdn.jsdelivr.net/gh/themarkstudio/free-3d-mockup-templates@main/previews/mug.webp', lightSurface: true, tint: 'original', cutoutThresh: 18, placement: { x: 0.47, y: 0.53, w: 0.30, curve: 0.16 }, colors: ['original', '#232534', '#4c1d95'] },
+  { id: 'hoodie', name: 'Heavyweight Hoodie', category: 'Apparel', image: '/assets/merch/apparel/hoodie_front.jpg', lightSurface: false, tint: '#252736', placement: { x: 0.58, y: 0.43, w: 0.19, curve: 0.04 }, colors: ['#252736', '#f3f4f6', '#3b0764', '#1b4332'] },
+  { id: 'varsity-jacket', name: 'Varsity Jacket', category: 'Apparel', image: '/assets/merch/apparel/varsity_jacket_front.jpg', lightSurface: true, tint: 'original', placement: { x: 0.61, y: 0.39, w: 0.19, curve: 0.04 }, colors: ['original', '#252736', '#5c1a28'] },
+  { id: 'beanie', name: 'Ribbed Beanie', category: 'Headwear', image: '/assets/merch/headwear/beanie_front.jpg', lightSurface: false, tint: '#35205e', placement: { x: 0.50, y: 0.69, w: 0.25, curve: 0.10 }, colors: ['#35205e', '#232534', '#e5e0d8'] },
+  { id: 'polo-shirt', name: 'Pique Polo Shirt', category: 'Apparel', image: '/assets/merch/apparel/polo_front.jpg', lightSurface: true, tint: 'original', placement: { x: 0.59, y: 0.39, w: 0.18, curve: 0.03 }, colors: ['original', '#232534', '#1e3a5f', '#3b0764'] },
 ];
 
 // ==================== BOOT ALL INTERACTIVE SECTIONS ====================
@@ -187,14 +246,14 @@ function initHero3D() {
   hero3d = new Hero3DHoodie(container, {
     mode: 'hero',
     logoCanvas: lightLogoCanvas,
-    defaultColor: '#151621',
+    defaultColor: '#13131b',
     onStatus: (msg) => { if (statusEl) statusEl.textContent = msg; },
     onError: () => {
       if (fallback) fallback.hidden = false;
       container.hidden = true;
     },
   });
-  hero3d.loadGarment('hoodie', '#151621');
+  hero3d.loadGarment('hoodie', '#13131b');
 }
 
 function initMacroCanvases() {
@@ -225,10 +284,10 @@ function init3DGarmentStudioCard() {
   if (!container) return;
 
   const variants = [
-    { type: 'hoodie', color: '#161722', img: '/assets/merch/apparel/hoodie_front.jpg', tint: '#1a1b26', light: false },
+    { type: 'hoodie', color: '#13131b', img: '/assets/merch/apparel/hoodie_front.jpg', tint: '#1d1e2a', light: false },
     { type: 'tshirt', color: '#edeef2', img: '/assets/merch/apparel/classic_tshirt_front.jpg', tint: '#f3f4f6', light: true },
-    { type: 'hoodie', color: '#1a2744', img: '/assets/merch/apparel/hoodie_front.jpg', tint: '#1a2744', light: false },
-    { type: 'hoodie', color: '#183028', img: '/assets/merch/apparel/hoodie_front.jpg', tint: '#183028', light: false },
+    { type: 'hoodie', color: '#162244', img: '/assets/merch/apparel/hoodie_front.jpg', tint: '#1b2b52', light: false },
+    { type: 'hoodie', color: '#142e25', img: '/assets/merch/apparel/hoodie_front.jpg', tint: '#19392e', light: false },
   ];
 
   // Render crisp mini thumbnails
@@ -261,9 +320,9 @@ function init3DGarmentStudioCard() {
     card3d = new Hero3DHoodie(container, {
       mode: 'card',
       logoCanvas: lightLogoCanvas,
-      defaultColor: '#161722',
+      defaultColor: '#13131b',
     });
-    card3d.loadGarment('hoodie', '#161722');
+    card3d.loadGarment('hoodie', '#13131b');
   }, { rootMargin: '180px' });
   io.observe(container);
 }
@@ -274,7 +333,7 @@ function initMerchClusterAndGallery() {
     'classic-tshirt': { ...GALLERY_PRODUCTS[0], cutout: true },
     'canvas-tote-bag': { ...GALLERY_PRODUCTS[4], cutout: true },
     'baseball-cap': { ...GALLERY_PRODUCTS[2], cutout: true },
-    'ceramic-mug': { ...GALLERY_PRODUCTS[5], cutout: false },
+    'ceramic-mug': { ...GALLERY_PRODUCTS[5], cutout: true },
   };
   document.querySelectorAll('#merchCluster canvas[data-cluster-id]').forEach((c) => {
     const prod = clusterMap[c.dataset.clusterId];
@@ -383,14 +442,14 @@ function initGsapAnimations({ heroMacro }) {
     if (hero3d) {
       const scrollProxy = { zoom: 0, yaw: 0 };
       gsap.to(scrollProxy, {
-        zoom: 0.55,
-        yaw: 0.42,
+        zoom: 0.24,
+        yaw: 0.18,
         ease: 'none',
         scrollTrigger: {
           trigger: '#hero',
           start: 'top top',
           end: 'bottom top',
-          scrub: 0.8,
+          scrub: 0.85,
           onUpdate: () => {
             hero3d.scrollZoom = scrollProxy.zoom;
             hero3d.scrollYawOffset = scrollProxy.yaw;
@@ -421,15 +480,15 @@ function initGsapAnimations({ heroMacro }) {
       scrollTrigger: { trigger: '#studios', start: 'top 84%', once: true },
     });
 
-    // Scene 5: Merchandise gallery items stagger
+    // Scene 5: Merchandise gallery items stagger (snappy & aligned)
     gsap.from('.ll-merch-card', {
-      y: 20,
+      y: 12,
       opacity: 0,
-      duration: 0.58,
-      stagger: 0.05,
+      duration: 0.42,
+      stagger: 0.03,
       ease: 'power2.out',
       clearProps: 'transform,opacity',
-      scrollTrigger: { trigger: '#merch-collection', start: 'top 85%', once: true },
+      scrollTrigger: { trigger: '#merch-collection', start: 'top 90%', once: true },
     });
 
     // Scene 6: Final CTA + purple embroidery thread draw-in

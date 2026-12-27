@@ -1,7 +1,8 @@
-// Hero3DHoodie — Realistic 3D Black Hoodie + Animated Purple Embroidery Thread (Three.js GLB PBR)
-// Uses verified hoodie.glb (with bundled tshirt.glb fallback), DecalGeometry + EmbroideryMaterial PBR stitch shading,
-// non-intersecting braided TubeGeometry purple embroidery thread loop, studio + purple rim lighting,
-// gentle float, drag rotation, mouse parallax, and off-screen pause for smooth 60 FPS performance.
+// Hero3DHoodie — Realistic 3D Black Hoodie + Continuous 3D Purple Embroidery Thread (Three.js GLB PBR)
+// Strips internal Avatar_Mannequin from hoodie.glb so ONLY the full-scale ghost-mannequin 3D hoodie
+// (hood, sleeves, cuffs, hem rib, kangaroo pocket, drawstrings) renders cleanly under studio 4-point lighting,
+// with PBR velvet fleece sheen, surface-conforming DecalGeometry chest embroidery, and a graceful
+// non-intersecting braided purple TubeGeometry embroidery thread wrapping around the hoodie.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -13,58 +14,104 @@ import { EmbroideryMaterial } from '../garment3d/EmbroideryMaterial.js';
 const HOODIE_GLB_REMOTE = 'https://cdn.jsdelivr.net/gh/stealthcrsh/ai-3d-studio@main/examples/glb-static/hoodie.glb';
 const TSHIRT_GLB_LOCAL = '/assets/garments/tshirt.glb';
 
-function createFleeceBumpTexture() {
-  const s = 256;
-  const c = document.createElement('canvas');
-  c.width = s; c.height = s;
-  const ctx = c.getContext('2d');
+// Shared in-memory binary GLB cache so Hero + 3D Studio Card download hoodie.glb only ONCE
+const glbBufferCache = new Map();
+async function fetchGlbBuffer(urls) {
+  const cacheKey = urls[0];
+  if (glbBufferCache.has(cacheKey)) return glbBufferCache.get(cacheKey);
+  const p = (async () => {
+    let lastErr = null;
+    for (const u of urls) {
+      try {
+        const res = await fetch(u, { mode: 'cors' });
+        if (res.ok) return await res.arrayBuffer();
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error('Failed to load GLB asset');
+  })();
+  glbBufferCache.set(cacheKey, p);
+  return p;
+}
+
+function createFleeceFabricTextures() {
+  const s = 512;
+  const bumpC = document.createElement('canvas');
+  bumpC.width = s; bumpC.height = s;
+  const ctx = bumpC.getContext('2d');
   const img = ctx.createImageData(s, s);
   const d = img.data;
+
   for (let y = 0; y < s; y++) {
     for (let x = 0; x < s; x++) {
       const i = (y * s + x) * 4;
-      const knit = Math.sin(x * 0.9) * 0.4 + Math.sin(y * 1.4) * 0.35;
+      // Subtle jersey/fleece vertical wale + soft cotton grain
+      const wale = Math.sin(x * 1.15) * 0.36 + Math.sin(y * 0.85) * 0.24;
+      const twill = Math.sin((x + y) * 0.55) * 0.18;
       const grain = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-      const v = Math.max(0, Math.min(255, Math.round((0.5 + knit * 0.25 + (grain - 0.5) * 0.28) * 255)));
+      const v = Math.max(0, Math.min(255, Math.round((0.5 + wale * 0.24 + twill * 0.16 + (grain - 0.5) * 0.26) * 255)));
       d[i] = d[i + 1] = d[i + 2] = v;
       d[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 8);
-  return tex;
+  const bump = new THREE.CanvasTexture(bumpC);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(6, 6);
+  bump.anisotropy = 8;
+  return bump;
 }
 
-function createThreadTwistTexture() {
-  const w = 256, h = 32;
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
-  const img = ctx.createImageData(w, h);
-  const d = img.data;
+function createThreadTwistTextures() {
+  const w = 512, h = 64;
+  const colC = document.createElement('canvas');
+  colC.width = w; colC.height = h;
+  const cCtx = colC.getContext('2d');
+  const cImg = cCtx.createImageData(w, h);
+
+  const bumpC = document.createElement('canvas');
+  bumpC.width = w; bumpC.height = h;
+  const bCtx = bumpC.getContext('2d');
+  const bImg = bCtx.createImageData(w, h);
+
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      const twist = 0.5 + 0.5 * Math.sin(x * 0.35 + y * 0.85);
-      const val = Math.round(twist * 255);
-      d[i] = d[i + 1] = d[i + 2] = val;
-      d[i + 3] = 255;
+      // 3-ply twisted rayon silk embroidery thread ridge pattern
+      const twist = 0.5 + 0.5 * Math.sin(x * 0.28 + y * 0.45);
+      const sheen = Math.pow(twist, 1.8);
+      // Rich studio-lit violet embroidery yarn (not flat neon)
+      cImg.data[i]     = Math.min(255, Math.round(138 + sheen * 86));
+      cImg.data[i + 1] = Math.min(255, Math.round(52 + sheen * 116));
+      cImg.data[i + 2] = Math.min(255, Math.round(230 + sheen * 25));
+      cImg.data[i + 3] = 255;
+
+      const bv = Math.round(twist * 255);
+      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = bv;
+      bImg.data[i + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(18, 1);
-  return tex;
+  cCtx.putImageData(cImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(colC);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(14, 1);
+
+  const bump = new THREE.CanvasTexture(bumpC);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(14, 1);
+
+  return { map, bump };
 }
 
 export class Hero3DHoodie {
   constructor(container, {
     mode = 'hero', // 'hero' | 'card'
     logoCanvas = null,
-    defaultColor = '#161622',
+    defaultColor = '#14141d',
     onStatus = null,
     onError = null,
   } = {}) {
@@ -81,14 +128,16 @@ export class Hero3DHoodie {
     this.visible = true;
     this.loadedModelKey = null;
 
-    // Interactive orbit & scroll-driven camera offset
-    this.dragYaw = mode === 'hero' ? -0.18 : -0.06;
-    this.dragPitch = 0.04;
+    // Three-quarter front studio framing in hero, subtle turntable in card
+    this.baseYaw = mode === 'hero' ? -0.22 : -0.14;
+    this.dragYaw = this.baseYaw;
+    this.dragPitch = 0.03;
     this.targetYaw = this.dragYaw;
     this.targetPitch = this.dragPitch;
+    this.userHasDragged = false;
     this.mouseX = 0;
     this.mouseY = 0;
-    this.scrollZoom = 0; // driven cleanly by GSAP ScrollTrigger (0..1)
+    this.scrollZoom = 0;
     this.scrollYawOffset = 0;
     this.dragging = false;
     this.lastPtr = { x: 0, y: 0 };
@@ -97,10 +146,11 @@ export class Hero3DHoodie {
     this.threadGroup = new THREE.Group();
     this.garmentRoot = null;
     this.garmentMeshes = [];
+    this.chestMeshes = [];
     this.embMatHandle = null;
     this.threadTubes = [];
-    this.fleeceBump = createFleeceBumpTexture();
-    this.threadBump = createThreadTwistTexture();
+    this.fleeceBump = createFleeceFabricTextures();
+    this.threadTex = createThreadTwistTextures();
 
     if (!this._initScene()) return;
     this._initLoaders();
@@ -111,12 +161,12 @@ export class Hero3DHoodie {
   }
 
   _initScene() {
-    const w = this.container.clientWidth || (this.mode === 'hero' ? 620 : 320);
-    const h = this.container.clientHeight || (this.mode === 'hero' ? 500 : 310);
+    const w = this.container.clientWidth || (this.mode === 'hero' ? 660 : 340);
+    const h = this.container.clientHeight || (this.mode === 'hero' ? 560 : 340);
 
     try {
       this.renderer = new THREE.WebGLRenderer({
-        antialias: !this.isMobile,
+        antialias: true,
         alpha: true,
         powerPreference: 'high-performance',
       });
@@ -129,45 +179,57 @@ export class Hero3DHoodie {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !this.isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
 
-    const fov = this.mode === 'hero' ? 32 : 34;
+    const fov = this.mode === 'hero' ? 30 : 32;
     this.camera = new THREE.PerspectiveCamera(fov, w / h, 0.05, 40);
-    this.baseCamZ = this.mode === 'hero' ? 2.55 : 2.50;
-    this.camera.position.set(0, 0.06, this.baseCamZ);
+    // Calibrated studio framing so full hood, sleeves, waist hem & sweeping purple threads stay 100% inside viewport
+    this.baseCamZ = this.mode === 'hero' ? 3.22 : 3.38;
+    this.baseCamY = this.mode === 'hero' ? 0.14 : 0.12;
+    this.camera.position.set(0, this.baseCamY, this.baseCamZ);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
     pmrem.dispose();
 
-    // Soft studio key + signature violet rim + subtle cool fill
-    const keyLight = new THREE.DirectionalLight(0xf8f6ff, 1.95);
-    keyLight.position.set(2.2, 3.4, 3.2);
+    // Sculpted dark-studio 4-point product lighting: jet-black cotton stays deep & velvety while folds & violet rim pop
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.05);
+    keyLight.position.set(2.2, 3.4, 3.6);
     if (!this.isMobile) {
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.bias = -0.0005;
     }
 
-    const purpleRim = new THREE.DirectionalLight(0xa855f7, 2.35);
-    purpleRim.position.set(-2.6, 2.1, -2.4);
+    // Restrained front-left fill preserving rich obsidian shadow depth across fleece folds
+    const fillLight = new THREE.DirectionalLight(0xd9ceff, 0.68);
+    fillLight.position.set(-2.5, 0.9, 3.2);
 
-    const rightVioletRim = new THREE.PointLight(0x9333ea, 2.6, 8);
-    rightVioletRim.position.set(2.1, -0.4, -1.6);
+    // Signature sculpted purple back-rim carving hood, shoulders & sleeves out of the dark backdrop
+    const purpleRim = new THREE.DirectionalLight(0xb366ff, 4.4);
+    purpleRim.position.set(-2.6, 2.2, -2.2);
 
-    const fillLight = new THREE.DirectionalLight(0xcbd5e1, 0.65);
-    fillLight.position.set(-2.4, 0.8, 2.4);
+    // Secondary right-side violet edge rim revealing right sleeve contour
+    const rightRim = new THREE.DirectionalLight(0x9333ea, 2.8);
+    rightRim.position.set(2.5, 0.6, -1.7);
 
-    const ambient = new THREE.AmbientLight(0x1e1633, 0.55);
+    // Subtle dark-studio hemisphere ambient illumination
+    const hemi = new THREE.HemisphereLight(0xbdb5dc, 0x160d29, 0.38);
 
-    this.scene.add(keyLight, purpleRim, rightVioletRim, fillLight, ambient);
+    this.scene.add(keyLight, fillLight, purpleRim, rightRim, hemi);
     this.scene.add(this.garmentGroup);
     this.scene.add(this.threadGroup);
+
+    if (this.mode === 'hero') {
+      // Shift garment & thread subtly left of canvas center to balance the tilted embroidery swatch on the right
+      this.garmentGroup.position.x = this.isMobile ? -0.06 : -0.07;
+      this.threadGroup.position.x = this.garmentGroup.position.x;
+    }
 
     this.mapper = new EmbroideryMapper(this.garmentGroup);
 
@@ -184,23 +246,24 @@ export class Hero3DHoodie {
     this.dracoLoader = draco;
   }
 
-  // Prompt 4: Elegant double-looped 3D purple embroidery thread orbiting smoothly around the hoodie without intersecting
+  // Prompt 3: Continuous physical 3D purple embroidery thread wrapping cleanly around the hoodie with ZERO intersections
   _buildPurpleThreads() {
-    const createRibbon = (pts, radius, colorHex, emissiveHex, emissiveInt, opacity = 1) => {
+    const createThreadStrand = (pts, radius, emissiveInt, opacity = 1) => {
       const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5);
-      const tubularSegs = this.isMobile ? 96 : 168;
-      const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, 8, true);
+      const tubularSegs = this.isMobile ? 110 : 196;
+      const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, 10, true);
       const mat = new THREE.MeshPhysicalMaterial({
-        color: colorHex,
-        emissive: emissiveHex,
+        map: this.threadTex.map,
+        bumpMap: this.threadTex.bump,
+        bumpScale: 0.018,
+        color: 0xd8b4fe,
+        emissive: 0x7c3aed,
         emissiveIntensity: emissiveInt,
-        bumpMap: this.threadBump,
-        bumpScale: 0.015,
-        roughness: 0.28,
-        metalness: 0.08,
+        roughness: 0.32,
+        metalness: 0.06,
         sheen: 0.95,
-        sheenRoughness: 0.24,
-        sheenColor: new THREE.Color(0xf3e8ff),
+        sheenRoughness: 0.25,
+        sheenColor: new THREE.Color(0xf5e8ff),
         transparent: opacity < 1,
         opacity,
       });
@@ -210,48 +273,55 @@ export class Hero3DHoodie {
     };
 
     if (this.mode === 'hero') {
-      // Lower sweeping violet embroidery loop passing cleanly in front of lower torso and curving behind shoulders
-      const lowerPts = [
-        new THREE.Vector3(-0.98, -0.30,  0.46),
-        new THREE.Vector3(-0.42, -0.52,  0.76),
-        new THREE.Vector3( 0.42, -0.26,  0.78),
-        new THREE.Vector3( 0.98,  0.14,  0.34),
-        new THREE.Vector3( 0.88,  0.44, -0.58),
-        new THREE.Vector3( 0.10,  0.54, -0.82),
-        new THREE.Vector3(-0.78,  0.34, -0.56),
-        new THREE.Vector3(-1.02, -0.02, -0.06),
+      // Lower primary sweeping purple embroidery ribbon passing cleanly BELOW the chest logo (across lower pocket/waist)
+      // and curving inside canvas bounds (x <= ±0.78) with ZERO edge clipping and ZERO garment intersections
+      const mainLoop = [
+        new THREE.Vector3(-0.76, -0.22,  0.28),
+        new THREE.Vector3(-0.34, -0.40,  0.54),
+        new THREE.Vector3( 0.28, -0.22,  0.56),
+        new THREE.Vector3( 0.76,  0.04,  0.22),
+        new THREE.Vector3( 0.72,  0.26, -0.34),
+        new THREE.Vector3( 0.08,  0.34, -0.56),
+        new THREE.Vector3(-0.58,  0.18, -0.40),
+        new THREE.Vector3(-0.78, -0.02, -0.02),
       ];
-      // Upper graceful back halo thread loop matching reference composition
-      const upperPts = [
-        new THREE.Vector3(-0.88,  0.48,  0.22),
-        new THREE.Vector3(-0.34,  0.26,  0.58),
-        new THREE.Vector3( 0.48,  0.46,  0.44),
-        new THREE.Vector3( 0.86,  0.66, -0.22),
-        new THREE.Vector3( 0.22,  0.74, -0.76),
-        new THREE.Vector3(-0.62,  0.64, -0.52),
+      // Fine twisted rayon companion strand running delicately alongside the primary ribbon
+      const fineLoop = mainLoop.map((v, i) => v.clone().add(new THREE.Vector3(
+        Math.sin(i * 1.3) * 0.012,
+        0.016,
+        Math.cos(i * 1.3) * 0.012
+      )));
+      // Upper back shoulder halo looping gracefully BEHIND the hood/collar (never crossing in front of chest logo!)
+      const upperHalo = [
+        new THREE.Vector3(-0.62,  0.40, -0.10),
+        new THREE.Vector3(-0.46,  0.50, -0.36),
+        new THREE.Vector3( 0.02,  0.58, -0.52),
+        new THREE.Vector3( 0.54,  0.54, -0.32),
+        new THREE.Vector3( 0.66,  0.38, -0.06),
+        new THREE.Vector3( 0.42,  0.34, -0.28),
+        new THREE.Vector3(-0.18,  0.38, -0.44),
       ];
 
       this.threadTubes.push(
-        createRibbon(lowerPts, 0.014, 0xa855f7, 0x7c3aed, 0.48, 1.0),
-        createRibbon(lowerPts.map((v) => v.clone().add(new THREE.Vector3(0, 0.019, 0.01))), 0.0065, 0xe9d5ff, 0xc084fc, 0.35, 0.85),
-        createRibbon(upperPts, 0.011, 0x9333ea, 0x6d28d9, 0.42, 0.92),
+        createThreadStrand(mainLoop, 0.0095, 0.34, 1.0),
+        createThreadStrand(fineLoop, 0.0042, 0.26, 0.85),
+        createThreadStrand(upperHalo, 0.0072, 0.28, 0.88),
       );
     } else {
-      // Single restrained orbital thread ring for the 3D Garment Studio feature card
-      const cardPts = [
-        new THREE.Vector3(-0.92, -0.24,  0.42),
-        new THREE.Vector3(-0.18, -0.44,  0.72),
-        new THREE.Vector3( 0.72, -0.10,  0.54),
-        new THREE.Vector3( 0.88,  0.24, -0.34),
-        new THREE.Vector3( 0.08,  0.34, -0.74),
-        new THREE.Vector3(-0.82,  0.10, -0.46),
+      // Single restrained studio waist thread orbiting cleanly BELOW the chest logo inside card bounds
+      const cardLoop = [
+        new THREE.Vector3(-0.60, -0.26,  0.26),
+        new THREE.Vector3(-0.14, -0.40,  0.52),
+        new THREE.Vector3( 0.48, -0.20,  0.42),
+        new THREE.Vector3( 0.62, -0.02, -0.22),
+        new THREE.Vector3( 0.06,  0.04, -0.50),
+        new THREE.Vector3(-0.56, -0.10, -0.30),
       ];
       this.threadTubes.push(
-        createRibbon(cardPts, 0.012, 0xa855f7, 0x7c3aed, 0.45, 0.95),
+        createThreadStrand(cardLoop, 0.0085, 0.32, 0.94),
       );
     }
 
-    // Start progressive reveal at 0 -> smoothly draws in on load!
     this.revealProgress = this.reduced ? 1 : 0;
   }
 
@@ -265,57 +335,81 @@ export class Hero3DHoodie {
 
     if (this.onStatus) this.onStatus('Loading 3D garment…');
 
-    const primaryUrl = key === 'tshirt'
-      ? TSHIRT_GLB_LOCAL
-      : `/api/proxy-asset?url=${encodeURIComponent(HOODIE_GLB_REMOTE)}`;
+    const candidateUrls = key === 'tshirt'
+      ? [TSHIRT_GLB_LOCAL]
+      : [HOODIE_GLB_REMOTE, `/api/proxy-asset?url=${encodeURIComponent(HOODIE_GLB_REMOTE)}`, TSHIRT_GLB_LOCAL];
 
     let gltf = null;
     try {
+      const buf = await fetchGlbBuffer(candidateUrls);
       gltf = await new Promise((resolve, reject) => {
-        this.gltfLoader.load(primaryUrl, resolve, undefined, reject);
+        this.gltfLoader.parse(buf.slice(0), '', resolve, reject);
       });
     } catch {
-      // Fallback to direct jsDelivr CORS or local bundled tshirt.glb
-      try {
-        gltf = await new Promise((resolve, reject) => {
-          this.gltfLoader.load(key === 'hoodie' ? HOODIE_GLB_REMOTE : TSHIRT_GLB_LOCAL, resolve, undefined, reject);
-        });
-      } catch {
-        gltf = await new Promise((resolve, reject) => {
-          this.gltfLoader.load(TSHIRT_GLB_LOCAL, resolve, undefined, reject);
-        });
-      }
+      gltf = await new Promise((resolve, reject) => {
+        this.gltfLoader.load(TSHIRT_GLB_LOCAL, resolve, undefined, reject);
+      });
     }
 
     if (this.disposed) return;
 
     this._disposeGarment();
     const root = gltf.scene;
-    root.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(root);
-    const size = box.getSize(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const targetH = this.mode === 'hero' ? 1.68 : 1.56;
-    root.scale.setScalar(targetH / maxDim);
+
+    // CRITICAL FIX: Remove internal Avatar_Mannequin / skeleton body meshes from hoodie.glb
+    // so ONLY the full-size, recognizable 3D hoodie (hood, sleeves, cuffs, pocket, drawstrings) is framed & lit!
+    const toRemove = [];
+    root.traverse((obj) => {
+      const nm = (obj.name || '').toLowerCase();
+      if (nm.includes('avatar') || nm.includes('mannequin')) {
+        toRemove.push(obj);
+      }
+    });
+    toRemove.forEach((obj) => {
+      if (obj.parent) obj.parent.remove(obj);
+      if (obj.isMesh) {
+        obj.geometry?.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => m?.dispose());
+      }
+    });
+
     root.updateMatrixWorld(true);
 
-    const sBox = new THREE.Box3().setFromObject(root);
-    const center = sBox.getCenter(new THREE.Vector3());
-    root.position.sub(center);
-    root.position.y += 0.03;
-    root.updateMatrixWorld(true);
-
+    // Compute exact bounding box of ONLY the garment meshes
+    const box = new THREE.Box3();
     const meshes = [];
+    const chestMeshes = [];
     root.traverse((obj) => {
       if (obj.isMesh) {
         obj.castShadow = !this.isMobile;
         obj.receiveShadow = !this.isMobile;
         meshes.push(obj);
+        box.expandByObject(obj);
+        const nm = (obj.name || '').toLowerCase();
+        if (nm.includes('body_front') || key === 'tshirt') {
+          chestMeshes.push(obj);
+        }
       }
     });
 
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    // Scale prominently while keeping full hood, sleeves & hem cleanly framed inside studio viewport
+    const targetSize = this.mode === 'hero' ? 1.44 : 1.38;
+    root.scale.setScalar(targetSize / maxDim);
+    root.updateMatrixWorld(true);
+
+    const sBox = new THREE.Box3();
+    meshes.forEach((m) => sBox.expandByObject(m));
+    const center = sBox.getCenter(new THREE.Vector3());
+    root.position.sub(center);
+    root.position.y += this.mode === 'hero' ? -0.02 : 0.02;
+    root.updateMatrixWorld(true);
+
     this.garmentRoot = root;
     this.garmentMeshes = meshes;
+    this.chestMeshes = chestMeshes.length > 0 ? chestMeshes : meshes;
     this.loadedModelKey = key;
     this.garmentGroup.add(root);
 
@@ -330,20 +424,40 @@ export class Hero3DHoodie {
   setGarmentColor(hex) {
     this.garmentColor = hex;
     if (!this.garmentRoot) return;
-    const col = new THREE.Color(hex);
+
+    const baseCol = new THREE.Color(hex);
+    // Slightly differentiate cuffs/hem rib and drawstrings for realistic manufactured garment construction
+    const ribCol = baseCol.clone().multiplyScalar(0.88);
+    const cordCol = baseCol.clone().offsetHSL(0, 0, baseCol.getHSL({}).l < 0.35 ? 0.06 : -0.10);
+    const isDark = baseCol.getHSL({}).l < 0.35;
+
     this.garmentMeshes.forEach((m) => {
-      const mats = Array.isArray(m.material) ? m.material : [m.material];
-      mats.forEach((mat) => {
-        if (!mat || !mat.color) return;
-        mat.color.copy(col);
-        if ('roughness' in mat) mat.roughness = 0.88;
-        if ('metalness' in mat) mat.metalness = 0.02;
-        if ('bumpMap' in mat && !mat.bumpMap) {
-          mat.bumpMap = this.fleeceBump;
-          mat.bumpScale = 0.012;
-        }
-        mat.needsUpdate = true;
+      const nm = (m.name || '').toLowerCase();
+      const isCord = nm.includes('drawcord');
+      const isRib = nm.includes('rib') || nm.includes('cuff');
+
+      // Calibrated matte heavyweight fleece PBR: low envMapIntensity keeps jet-black truly deep obsidian-black
+      const oldMats = Array.isArray(m.material) ? m.material : [m.material];
+      const existingNormal = oldMats[0]?.normalMap || null;
+      const existingAo = oldMats[0]?.aoMap || null;
+
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: isCord ? cordCol : (isRib ? ribCol : baseCol),
+        normalMap: existingNormal,
+        aoMap: existingAo,
+        bumpMap: existingNormal ? null : this.fleeceBump,
+        bumpScale: isRib ? 0.022 : (isCord ? 0.014 : 0.014),
+        roughness: isCord ? 0.78 : (isRib ? 0.92 : 0.88),
+        metalness: 0.02,
+        envMapIntensity: isCord ? 0.16 : (isDark ? 0.26 : 0.45),
+        // Subtle velvety cotton sheen catches directional light on creases without turning dark cotton grey
+        sheen: isCord ? 0.08 : (isDark ? 0.36 : 0.20),
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(isCord ? 0x3b3847 : (isDark ? 0x6b589c : 0xffffff)),
+        side: THREE.DoubleSide,
       });
+
+      m.material = mat;
     });
   }
 
@@ -355,27 +469,27 @@ export class Hero3DHoodie {
   }
 
   _projectEmbroidery(modelKey) {
-    if (!this.logoCanvas || !this.garmentMeshes.length) return;
+    if (!this.logoCanvas || !this.chestMeshes.length) return;
     if (this.embMatHandle) {
       this.embMatHandle.dispose();
       this.embMatHandle = null;
     }
     this.embMatHandle = EmbroideryMaterial.createFromCanvas(this.logoCanvas, {
-      intensity: 1.9,
+      intensity: 1.95,
       preserveColors: true,
     });
 
-    // Reset parent transform briefly so DecalGeometry projects cleanly in garment-local space
+    // Reset parent transform briefly so DecalGeometry projects cleanly in garment-local space onto Body_Front
     const savedPos = this.garmentGroup.position.clone();
     const savedRot = this.garmentGroup.rotation.clone();
     this.garmentGroup.position.set(0, 0, 0);
     this.garmentGroup.rotation.set(0, 0, 0);
     this.garmentGroup.updateMatrixWorld(true);
 
-    this.mapper.project(this.garmentMeshes, this.embMatHandle.material, {
+    this.mapper.project(this.chestMeshes, this.embMatHandle.material, {
       dir: [0, 0, 1],
-      offset: modelKey === 'tshirt' ? [0.16, 0.14] : [0.15, 0.14],
-      size: 0.28,
+      offset: modelKey === 'tshirt' ? [0.15, 0.12] : [0.14, 0.11],
+      size: modelKey === 'tshirt' ? 0.23 : 0.21,
       rotationDeg: 0,
     });
 
@@ -397,6 +511,7 @@ export class Hero3DHoodie {
     });
     this.garmentRoot = null;
     this.garmentMeshes = [];
+    this.chestMeshes = [];
   }
 
   _bindEvents() {
@@ -405,6 +520,7 @@ export class Hero3DHoodie {
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       this.dragging = true;
+      this.userHasDragged = true;
       this.lastPtr = { x: e.clientX, y: e.clientY };
       try { dom.setPointerCapture(e.pointerId); } catch {}
     });
@@ -415,7 +531,7 @@ export class Hero3DHoodie {
       const dy = e.clientY - this.lastPtr.y;
       this.lastPtr = { x: e.clientX, y: e.clientY };
       this.targetYaw += dx * 0.0085;
-      this.targetPitch = Math.max(-0.28, Math.min(0.32, this.targetPitch + dy * 0.005));
+      this.targetPitch = Math.max(-0.26, Math.min(0.30, this.targetPitch + dy * 0.005));
     });
 
     const endDrag = (e) => {
@@ -435,7 +551,7 @@ export class Hero3DHoodie {
     this._onResize = () => {
       if (this.disposed || !this.container.clientWidth) return;
       const w = this.container.clientWidth;
-      const h = this.container.clientHeight || (this.mode === 'hero' ? 500 : 310);
+      const h = this.container.clientHeight || (this.mode === 'hero' ? 560 : 340);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
@@ -460,24 +576,35 @@ export class Hero3DHoodie {
       const dt = Math.min(0.05, clock.getDelta());
       const t = clock.elapsedTime;
 
-      // Gentle slow rotation & floating (stops fighting when user drags)
+      // Prompt 8: Restrained luxury hero presentation (subtle three-quarter oscillation & gentle float — not spinning wildly!)
+      // Card mode gently turns 360° to showcase interactive studio turntable
       if (!this.reduced) {
         if (!this.dragging) {
-          this.targetYaw += (this.mode === 'hero' ? 0.14 : 0.34) * dt;
+          if (this.mode === 'hero') {
+            if (!this.userHasDragged) {
+              this.targetYaw = this.baseYaw + Math.sin(t * 0.42) * 0.14;
+            }
+          } else {
+            this.targetYaw += 0.28 * dt;
+          }
         }
-        this.garmentGroup.position.y = Math.sin(t * 1.15) * (this.mode === 'hero' ? 0.045 : 0.028);
+        this.garmentGroup.position.y = Math.sin(t * 1.1) * (this.mode === 'hero' ? 0.036 : 0.022);
       }
 
-      const damp = 1 - Math.exp(-dt * 6.5);
+      const damp = 1 - Math.exp(-dt * 6.0);
       this.dragYaw += (this.targetYaw - this.dragYaw) * damp;
       this.dragPitch += (this.targetPitch - this.dragPitch) * damp;
 
       this.garmentGroup.rotation.y = this.dragYaw + this.scrollYawOffset;
       this.garmentGroup.rotation.x = this.dragPitch;
 
-      // Independent purple embroidery thread loop reveal + silky orbital shimmer
+      // Continuous flowing purple embroidery thread reveal + smooth UV texture travel along curve
       if (this.revealProgress < 1) {
-        this.revealProgress = Math.min(1, this.revealProgress + dt * 0.55);
+        this.revealProgress = Math.min(1, this.revealProgress + dt * 0.65);
+      }
+      if (!this.reduced) {
+        this.threadTex.map.offset.x = -(t * 0.22) % 1;
+        this.threadTex.bump.offset.x = -(t * 0.22) % 1;
       }
       this.threadTubes.forEach((tb, idx) => {
         if (tb.totalIndices > 0) {
@@ -486,24 +613,24 @@ export class Hero3DHoodie {
           tb.geo.setDrawRange(0, count - (count % 3));
         }
         if (!this.reduced) {
-          tb.mat.emissiveIntensity = (idx === 0 ? 0.46 : 0.38) + Math.sin(t * 2.1 + idx * 1.4) * 0.10;
+          tb.mat.emissiveIntensity = (idx === 0 ? 0.34 : 0.26) + Math.sin(t * 1.8 + idx * 1.2) * 0.07;
         }
       });
 
       if (!this.reduced) {
-        this.threadGroup.rotation.y = -t * 0.22;
-        this.threadGroup.rotation.z = Math.sin(t * 0.65) * 0.04;
-        this.threadGroup.position.y = Math.sin(t * 1.15 - 0.6) * 0.03;
+        this.threadGroup.rotation.y = Math.sin(t * 0.35) * 0.12 - (this.mode === 'hero' ? 0.08 : t * 0.18);
+        this.threadGroup.rotation.z = Math.sin(t * 0.55) * 0.025;
+        this.threadGroup.position.y = Math.sin(t * 1.1 - 0.55) * 0.024;
       }
 
-      // Subtle mouse parallax + GSAP ScrollTrigger macro focus response
-      const targetCamX = this.mouseX * 0.14 + this.scrollZoom * 0.12;
-      const targetCamY = 0.06 - this.mouseY * 0.09 + this.scrollZoom * 0.16;
-      const targetCamZ = this.baseCamZ - this.scrollZoom * 0.58;
+      // Subtle mouse parallax + smooth GSAP scroll focus
+      const targetCamX = this.mouseX * 0.10 + this.scrollZoom * 0.08;
+      const targetCamY = this.baseCamY - this.mouseY * 0.06 + this.scrollZoom * 0.10;
+      const targetCamZ = this.baseCamZ - this.scrollZoom * 0.35;
       this.camera.position.x += (targetCamX - this.camera.position.x) * damp;
       this.camera.position.y += (targetCamY - this.camera.position.y) * damp;
       this.camera.position.z += (targetCamZ - this.camera.position.z) * damp;
-      this.camera.lookAt(this.scrollZoom * 0.11, this.scrollZoom * 0.10, 0);
+      this.camera.lookAt(this.scrollZoom * 0.06, -0.02 + this.scrollZoom * 0.06, 0);
 
       this.renderer.render(this.scene, this.camera);
     };
@@ -520,7 +647,8 @@ export class Hero3DHoodie {
     if (this.embMatHandle) this.embMatHandle.dispose();
     this.threadTubes.forEach((t) => { t.geo.dispose(); t.mat.dispose(); });
     this.fleeceBump.dispose();
-    this.threadBump.dispose();
+    this.threadTex.map.dispose();
+    this.threadTex.bump.dispose();
     if (this.envRT) this.envRT.dispose();
     if (this.dracoLoader) this.dracoLoader.dispose();
     if (this.renderer) this.renderer.dispose();
