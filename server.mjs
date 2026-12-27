@@ -12,6 +12,8 @@ import {
   writeEdr,
   writeInf,
   buildColorChartTxt,
+  buildProductionSpec,
+  buildProductionCsvBom,
   createZipBuffer,
 } from './server/dstTools.mjs';
 
@@ -57,6 +59,7 @@ const MIME = {
   '.edr': 'application/octet-stream',
   '.inf': 'application/octet-stream',
   '.txt': 'text/plain; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
 };
 
 function sendJson(res, status, data) {
@@ -248,6 +251,8 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
   if (limitsPath) args.push('--limits', limitsPath);
 
   const commercialOpt = opts.commercialOptimize !== false;
+  const puff = Boolean(opts.puffFoamMode);
+  if (opts.exportObjectsMap) args.push('--objects');
 
   const effectiveMinStitch = (opts.minStitch !== '' && opts.minStitch != null)
     ? Number(opts.minStitch)
@@ -256,14 +261,31 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
     args.push('--min-stitch', String(effectiveMinStitch));
   }
 
-  const effectiveLock = (opts.lock && /^(none|(back|triangle):\d+(\.\d+)?:\d+)$/i.test(String(opts.lock).trim()))
-    ? String(opts.lock).trim()
-    : (commercialOpt ? 'triangle:0.6:3' : '');
+  // Lock stitches: either explicit combined string (`back:0.4:4`) OR Pro structured (`lockStyle`, `lockLengthMm`, `lockCount`)
+  let effectiveLock = '';
+  if (opts.lock && /^(none|(back|triangle):\d+(\.\d+)?:\d+)$/i.test(String(opts.lock).trim())) {
+    effectiveLock = String(opts.lock).trim();
+  } else if (opts.lockStyle === 'none') {
+    effectiveLock = 'none';
+  } else if (opts.lockStyle === 'back' || opts.lockStyle === 'triangle') {
+    const lLen = Math.max(0.2, Math.min(1.5, Number(opts.lockLengthMm) || 0.5));
+    const lCnt = Math.max(1, Math.min(6, Math.round(Number(opts.lockCount) || 3)));
+    effectiveLock = `${opts.lockStyle}:${lLen}:${lCnt}`;
+  } else if (commercialOpt) {
+    effectiveLock = 'triangle:0.6:3';
+  }
   if (effectiveLock) {
     args.push('--lock', effectiveLock);
   }
 
   const setTokens = [];
+
+  // Global stitch type override (Pro Mode)
+  const validTypes = new Set(['fill', 'satin', 'run', 'contour', 'meander', 'blanket', 'couching', 'applique', 'cross', 'tartan']);
+  if (opts.stitchTypeOverride && validTypes.has(String(opts.stitchTypeOverride))) {
+    setTokens.push(String(opts.stitchTypeOverride));
+  }
+  if (opts.borderOnly) setTokens.push('border');
 
   // Fill style presets from ZigZag docs/stitches.md
   if (opts.fillStyle === 'natural') {
@@ -276,23 +298,35 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
     setTokens.push('contour');
   } else if (opts.fillStyle === 'meander') {
     setTokens.push('meander');
+  } else if (opts.fillStyle === 'cross') {
+    setTokens.push('cross');
+  } else if (opts.fillStyle === 'tartan') {
+    setTokens.push('tartan');
   }
 
+  // Pull compensation
   if (opts.pullComp !== '' && opts.pullComp != null) {
     const v = Number(opts.pullComp);
     if (!Number.isNaN(v) && v >= 0 && v <= 1.5) setTokens.push(`pc=${v}`);
+  } else if (puff) {
+    setTokens.push('pc=0.4');
   } else if (commercialOpt) {
     setTokens.push('pc=0.2');
   }
 
+  // Row / Tatami / Satin Spacing
   if (opts.spacing !== '' && opts.spacing != null) {
     const v = Number(opts.spacing);
-    if (!Number.isNaN(v) && v >= 0.2 && v <= 1.5) setTokens.push(`s=${v}`);
+    if (!Number.isNaN(v) && v >= 0.18 && v <= 2.5) setTokens.push(`s=${v}`);
+  } else if (puff) {
+    // 3D EVA puff foam requires tight satin perforation spacing (~0.24 mm)
+    setTokens.push('s=0.24');
   } else if (commercialOpt) {
     // Commercial 0.46 mm safe tatami density keeps rows 100% smooth & parallel while preventing puckering/holes
     setTokens.push('s=0.46');
   }
 
+  // Max Stitch Length
   if (opts.maxStitch !== '' && opts.maxStitch != null) {
     const v = Number(opts.maxStitch);
     if (!Number.isNaN(v) && v >= 1 && v <= 12) setTokens.push(`l=${v}`);
@@ -300,6 +334,7 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
     setTokens.push('l=3.8');
   }
 
+  // Fill Architecture: angle, stagger, randomness, feather, needles, gradient
   if (opts.fillAngle !== '' && opts.fillAngle != null) {
     const v = Number(opts.fillAngle);
     if (!Number.isNaN(v) && v >= 0 && v <= 360) setTokens.push(`a=${v}`);
@@ -308,30 +343,112 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
     const v = Math.round(Number(opts.stagger));
     if (!Number.isNaN(v) && v >= 1 && v <= 8) setTokens.push(`stagger=${v}`);
   }
-  if (opts.randomness !== '' && opts.randomness != null) {
+  if (opts.randomness !== '' && opts.randomness != null && Number(opts.randomness) > 0) {
     const v = Math.round(Number(opts.randomness));
     if (!Number.isNaN(v) && v >= 0 && v <= 100) setTokens.push(`random=${v}`);
   }
-  if (opts.feather !== '' && opts.feather != null) {
+  if (opts.feather !== '' && opts.feather != null && Number(opts.feather) > 0) {
     const v = Number(opts.feather);
-    if (!Number.isNaN(v) && v > 0 && v <= 5) setTokens.push(`feather=${v}`);
+    if (!Number.isNaN(v) && v > 0 && v <= 5) {
+      setTokens.push(`feather=${v}`);
+      if (opts.featherSide && /^(start|end|both)$/.test(opts.featherSide)) setTokens.push(`featherside=${opts.featherSide}`);
+      if (opts.featherPosition && /^(inside|outside)$/.test(opts.featherPosition)) setTokens.push(`featherposition=${opts.featherPosition}`);
+    }
   }
-  if (opts.satinSplit !== '' && opts.satinSplit != null) {
-    const v = Number(opts.satinSplit);
+  if (opts.needlesMode === 'pattern') setTokens.push('needles=pattern');
+  if (opts.gradientFade === 'fade-out') setTokens.push('stops=own:0+own:100:0');
+  else if (opts.gradientFade === 'fade-soft') setTokens.push('stops=own:0+own:65:80+own:100:15');
+  else if (opts.gradientFade && /^stops=[a-z0-9:+]+$/i.test(String(opts.gradientFade).trim())) {
+    setTokens.push(String(opts.gradientFade).trim());
+  }
+
+  // Satin Column, Corners, Edge Texture & Running / Bean Stitch Architecture
+  if (opts.satinWidth !== '' && opts.satinWidth != null) {
+    const v = Number(opts.satinWidth);
+    if (!Number.isNaN(v) && v >= 0.5 && v <= 15) setTokens.push(`w=${v}`);
+  }
+  const splitVal = opts.satinAutoSplit !== '' && opts.satinAutoSplit != null ? opts.satinAutoSplit : opts.satinSplit;
+  if (splitVal !== '' && splitVal != null) {
+    const v = Number(splitVal);
     if (!Number.isNaN(v) && v >= 0 && v <= 15) setTokens.push(`split=${v}`);
   }
-  if (opts.fillUnderlay && /^(walk\+rows|walk|rows|none)$/.test(opts.fillUnderlay)) {
-    setTokens.push(`fu=${opts.fillUnderlay}`);
-  } else if (commercialOpt && opts.underlay !== false) {
-    setTokens.push('fu=walk');
+  if (opts.satinSplitRandom !== '' && opts.satinSplitRandom != null && Number(opts.satinSplitRandom) > 0) {
+    const v = Math.round(Number(opts.satinSplitRandom));
+    if (!Number.isNaN(v) && v >= 0 && v <= 100) setTokens.push(`splitrandom=${v}`);
   }
-  if (opts.satinUnderlay && /^(center\+contour\+zigzag|center\+contour|center|contour|zigzag|none)$/.test(opts.satinUnderlay)) {
-    setTokens.push(`ul=${opts.satinUnderlay}`);
-  } else if (commercialOpt && opts.underlay !== false) {
-    setTokens.push('ul=center');
+  if (opts.satinEvenZigzag === false || opts.satinEvenZigzag === '0') setTokens.push('even=0');
+  if (opts.satinLean !== '' && opts.satinLean != null && Number(opts.satinLean) !== 0) {
+    const v = Number(opts.satinLean);
+    if (!Number.isNaN(v) && v >= -35 && v <= 35) setTokens.push(`lean=${v}`);
   }
-  if (opts.underlay === false) {
+  if (opts.satinCornerStyle && /^(auto|hand|mitre|cap)$/.test(opts.satinCornerStyle) && opts.satinCornerStyle !== 'auto') {
+    setTokens.push(`corner=${opts.satinCornerStyle}`);
+  }
+  if (opts.satinBranchCut === false || opts.satinBranchCut === '0') setTokens.push('cut=0');
+  if (opts.satinShortStitches === false || opts.satinShortStitches === '0') setTokens.push('ss=0');
+  if (opts.satinEdgeVaryA !== '' && opts.satinEdgeVaryA != null && Number(opts.satinEdgeVaryA) > 0) {
+    const v = Math.round(Number(opts.satinEdgeVaryA));
+    if (!Number.isNaN(v) && v >= 0 && v <= 40) setTokens.push(`edgea=${v}`);
+  }
+  if (opts.satinEdgeVaryB !== '' && opts.satinEdgeVaryB != null && Number(opts.satinEdgeVaryB) > 0) {
+    const v = Math.round(Number(opts.satinEdgeVaryB));
+    if (!Number.isNaN(v) && v >= 0 && v <= 40) setTokens.push(`edgeb=${v}`);
+  }
+  if (opts.runPasses !== '' && opts.runPasses != null && Number(opts.runPasses) > 1) {
+    const v = Math.round(Number(opts.runPasses));
+    if (!Number.isNaN(v) && v >= 1 && v <= 5) setTokens.push(`r=${v}`);
+  }
+  if (opts.strokeOverride === 'stroke.run' || opts.strokeOverride === 'stroke.satin') {
+    setTokens.push(opts.strokeOverride);
+  }
+  if (opts.satinStrokeWidth !== '' && opts.satinStrokeWidth != null) {
+    const v = Number(opts.satinStrokeWidth);
+    if (!Number.isNaN(v) && v >= 0.4 && v <= 10) setTokens.push(`stroke.w=${v}`);
+  }
+
+  // Specialty Stitches: Contour, Ripple, Couching
+  if (opts.contourFollow === 'circle') setTokens.push('follow=circle');
+  if (opts.contourSpiral) setTokens.push('spiral');
+  if (opts.contourRows === 'flexible') setTokens.push('rows=flexible');
+  if (opts.contourRings === 'sewn' || opts.contourRings === 'cut') setTokens.push(`rings=${opts.contourRings}`);
+  if (opts.contourBends === 'round' || opts.contourBends === 'sharp') setTokens.push(`bends=${opts.contourBends}`);
+  if (opts.contourOpen) setTokens.push('open=1');
+  if (opts.contourJoinAt !== '' && opts.contourJoinAt != null) {
+    const v = Number(opts.contourJoinAt);
+    if (!Number.isNaN(v) && v >= 0 && v <= 1) setTokens.push(`joinat=${v}`);
+  }
+  if (opts.rippleRows !== '' && opts.rippleRows != null && Number(opts.rippleRows) >= 2) {
+    const v = Math.round(Number(opts.rippleRows));
+    if (!Number.isNaN(v) && v >= 2 && v <= 100) setTokens.push(`ripplerows=${v}`);
+  }
+  if (opts.rippleReverse) setTokens.push('ripplereverse=1');
+  if (opts.couchingSeq === 'zigzag') setTokens.push('seq=zigzag');
+  if (opts.couchingFrom && /^(center|edge|tl|tr|bl|br)$/.test(opts.couchingFrom)) setTokens.push(`from=${opts.couchingFrom}`);
+  if (opts.couchingEnds === 'start') setTokens.push('ends=start');
+
+  // Underlay Engineering (Fill & Satin + Length & Relative Angle)
+  const underlayOff = opts.underlay === false || opts.underlayMaster === 'off' || puff;
+  if (underlayOff) {
     setTokens.push('u=0');
+  } else {
+    if (opts.fillUnderlay && /^(walk\+rows|walk|rows|none)$/.test(opts.fillUnderlay)) {
+      setTokens.push(`fu=${opts.fillUnderlay}`);
+    } else if (commercialOpt) {
+      setTokens.push('fu=walk');
+    }
+    if (opts.satinUnderlay && /^(center\+contour\+zigzag|center\+contour|center|contour|zigzag|none)$/.test(opts.satinUnderlay)) {
+      setTokens.push(`ul=${opts.satinUnderlay}`);
+    } else if (commercialOpt) {
+      setTokens.push('ul=center');
+    }
+    if (opts.underlayLength !== '' && opts.underlayLength != null) {
+      const v = Number(opts.underlayLength);
+      if (!Number.isNaN(v) && v >= 1 && v <= 7) setTokens.push(`ulen=${v}`);
+    }
+    if (opts.underlayAngle !== '' && opts.underlayAngle != null) {
+      const v = Number(opts.underlayAngle);
+      if (!Number.isNaN(v) && v >= -90 && v <= 90) setTokens.push(`ua=${v}`);
+    }
   }
 
   if (setTokens.length > 0) {
@@ -345,7 +462,7 @@ function writeLimitsFile(jobDir, shopLimits) {
   if (!shopLimits || !shopLimits.enabled) return null;
   const clamp = (v, lo, hi, fallback) => {
     const n = Number(v);
-    if (Number.isNaN(n)) return fallback;
+    if (v === '' || v == null || Number.isNaN(n)) return fallback;
     return Math.max(lo, Math.min(hi, n));
   };
   const doc = {
@@ -357,7 +474,11 @@ function writeLimitsFile(jobDir, shopLimits) {
       narrowest_satin: clamp(shopLimits.narrowestSatin, 0, 3, 1),
       widest_satin: clamp(shopLimits.widestSatin, 3, 15, 7),
       smallest_fill: clamp(shopLimits.smallestFill, 0, 10, 1.5),
+      narrowest_fill: clamp(shopLimits.narrowestFill, 0, 10, 2.5),
+      smallest_letters: clamp(shopLimits.smallestLetters, 0, 15, 4),
+      narrowest_gap: clamp(shopLimits.narrowestGap, 0, 5, 1),
       longest_jump: clamp(shopLimits.longestJump, 1, 50, 12.1),
+      shortest_piece: clamp(shopLimits.shortestPiece, 0, 20, 2),
       thickest_thread: clamp(shopLimits.thickestThread, 5, 60, 20),
       hoop_room: clamp(shopLimits.hoopRoom, 0, 20, 3),
     },
@@ -1099,17 +1220,23 @@ const server = http.createServer(async (req, res) => {
       }
 
       // 2. Extract TRUE RGB thread colors directly from ZigZag digitizing log (NOT fake hardcoded .dst fallback!)
+      const threadBrand = options.threadBrand || 'madeira-polyneon';
       const convertLog = (primaryRes.stdout || primaryRes.stderr || '').trim();
       const digitizedStats = parseInfoText(convertLog, options.spm || 800);
       let trueColors = (digitizedStats.colors || []).map((c) => {
-        const matched = matchCommercialThread(c.hex);
+        const matched = matchCommercialThread(c.hex, threadBrand);
         return {
           index: c.index,
           hex: matched.hex,
           stitches: c.stitches,
           name: matched.name,
+          brandId: matched.brandId,
+          brandLabel: matched.brandLabel,
+          brandCode: matched.brandCode,
           madeira: matched.madeira,
           brother: matched.brother,
+          isacord: matched.isacord,
+          ra: matched.ra,
         };
       });
 
@@ -1118,21 +1245,26 @@ const server = http.createServer(async (req, res) => {
         const pesInfo = await runZigZag(['info', path.join(jobDir, pesFile)], jobDir);
         const pesStats = parseInfoText(pesInfo.stdout || '', options.spm || 800);
         trueColors = (pesStats.colors || []).map((c) => {
-          const matched = matchCommercialThread(c.hex);
+          const matched = matchCommercialThread(c.hex, threadBrand);
           return {
             index: c.index,
             hex: matched.hex,
             stitches: c.stitches,
             name: matched.name,
+            brandId: matched.brandId,
+            brandLabel: matched.brandLabel,
+            brandCode: matched.brandCode,
             madeira: matched.madeira,
             brother: matched.brother,
+            isacord: matched.isacord,
+            ra: matched.ra,
           };
         });
       }
 
-      // 3. Commercial DST Optimization: fix LA: design name, embed TC: RGB colors, eliminate micro-stitches & over-density
+      // 3. Commercial DST Optimization + Pro Binary Geometry, Basting Box, Knockdown & Step-and-Repeat Matrix
       const dstPath = path.join(jobDir, dstFile);
-      let dstOptimization = { removedMicro: 0, removedDense: 0 };
+      let dstOptimization = { removedMicro: 0, removedDense: 0, proMeta: null };
       let dstQuality = null;
       if (fs.existsSync(dstPath)) {
         const rawDst = fs.readFileSync(dstPath);
@@ -1141,38 +1273,86 @@ const server = http.createServer(async (req, res) => {
           ? Math.max(0.4, Number(options.minStitch))
           : 0.6;
         const optRes = optimizeDst(rawDst, {
-          name: baseName,
+          name: options.designLabel ? String(options.designLabel).trim() : baseName,
           colors: trueColors,
+          threadBrand,
           minStitchMm,
           cleanMicroStitches: commercialOpt,
           guardDensity: commercialOpt,
+          needleHammerGuard: options.needleHammerGuard || 'standard',
+          rotateDeg: Number(options.rotateDeg) || 0,
+          mirrorH: Boolean(options.mirrorH),
+          mirrorV: Boolean(options.mirrorV),
+          scalePct: Number(options.scalePct) || 100,
+          pullCompXScale: Number(options.pullCompXScale) || 100,
+          pullCompYScale: Number(options.pullCompYScale) || 100,
+          originMode: options.originMode || 'center',
+          offsetXMm: Number(options.offsetXMm) || 0,
+          offsetYMm: Number(options.offsetYMm) || 0,
+          returnToOrigin: Boolean(options.returnToOrigin),
+          bastingBox: Boolean(options.bastingBox),
+          bastingMarginMm: Number(options.bastingMarginMm) || 8,
+          bastingStitchLenMm: Number(options.bastingStitchLenMm) || 6,
+          knockdownEnabled: Boolean(options.knockdownEnabled),
+          knockdownSpacingMm: Number(options.knockdownSpacingMm) || 2.5,
+          knockdownMarginMm: Number(options.knockdownMarginMm) || 2.5,
+          knockdownColorHex: options.knockdownColorHex || '#1e293b',
+          repeatCols: Number(options.repeatCols) || 1,
+          repeatRows: Number(options.repeatRows) || 1,
+          repeatGapMm: Number(options.repeatGapMm) || 12,
+          autoTrimThresholdMm: Number(options.autoTrimThresholdMm) || 0,
+          maxJumpStepMm: Number(options.maxJumpStepMm) || 12.1,
+          forceTrimBeforeColor: Boolean(options.forceTrimBeforeColor),
+          maxDstStitchSplitMm: Number(options.maxDstStitchSplitMm) || 12.1,
+          embedTcHeader: options.embedTcHeader !== false,
+          pauseAfterStop: Number(options.pauseAfterStop) || 0,
+          stripMicroColorStops: Number(options.stripMicroColorStops) || 0,
         });
         fs.writeFileSync(dstPath, optRes.buffer);
-        dstOptimization = { removedMicro: optRes.removedMicro, removedDense: optRes.removedDense };
+        if (optRes.colors && optRes.colors.length > 0) trueColors = optRes.colors;
+        dstOptimization = {
+          removedMicro: optRes.removedMicro,
+          removedDense: optRes.removedDense,
+          proMeta: optRes.proMeta,
+        };
         dstQuality = analyzeDstQuality(optRes.buffer, trueColors, options.hoop || '100x100');
       }
 
-      // 4. Write matching color sidecars (.EDR + .INF + Thread Color Chart) and clean ZIP bundles
-      const edrBuf = writeEdr(trueColors);
-      const infBuf = writeInf(trueColors);
-      const chartTxt = buildColorChartTxt(baseName, trueColors, dstQuality);
-      fs.writeFileSync(path.join(jobDir, edrFile), edrBuf);
-      fs.writeFileSync(path.join(jobDir, infFile), infBuf);
-      fs.writeFileSync(path.join(jobDir, chartFile), chartTxt, 'utf8');
+      // 4. Build Shop Production Spec + CSV BOM + matching color sidecars (.EDR + .INF + Thread Chart) + ZIP bundles
+      const productionSpec = buildProductionSpec({
+        name: options.designLabel ? String(options.designLabel).trim() : baseName,
+        fabric: options.fabric || 'standard',
+        machine: options.machine || 'commercial-dst',
+        hoop: options.hoop || '100x100',
+        colors: trueColors,
+        quality: dstQuality || {},
+        options,
+      });
 
-      // DST + Color Pack ZIP (optimized .dst + .edr + .inf + .pes + thread color chart)
+      const bomCsvFile = `${baseName}_production_bom.csv`;
+      const objectsJsonFile = `${dstFile}.objects.json`;
+      const hasEdr = options.generateEdr !== false;
+      const hasInf = options.generateInf !== false;
+
+      if (hasEdr) fs.writeFileSync(path.join(jobDir, edrFile), writeEdr(trueColors));
+      if (hasInf) fs.writeFileSync(path.join(jobDir, infFile), writeInf(trueColors, threadBrand));
+      const chartTxt = buildColorChartTxt(baseName, trueColors, dstQuality, productionSpec);
+      fs.writeFileSync(path.join(jobDir, chartFile), chartTxt, 'utf8');
+      fs.writeFileSync(path.join(jobDir, bomCsvFile), buildProductionCsvBom(productionSpec), 'utf8');
+
+      // DST + Color Pack ZIP (optimized .dst + .edr + .inf + .pes + thread color chart + CSV BOM)
       const colorPackEntries = [];
-      for (const f of [dstFile, edrFile, infFile, pesFile, chartFile]) {
+      for (const f of [dstFile, edrFile, infFile, pesFile, chartFile, bomCsvFile]) {
         const p = path.join(jobDir, f);
         if (fs.existsSync(p)) colorPackEntries.push({ name: f, data: fs.readFileSync(p) });
       }
       fs.writeFileSync(path.join(jobDir, colorPackZipFile), createZipBuffer(colorPackEntries));
 
-      // All-Formats ZIP using our OPTIMIZED .dst + true-color formats + sidecars + worksheet + preview
+      // All-Formats ZIP using our OPTIMIZED .dst + true-color formats + sidecars + worksheet + preview + BOM + objects
       let hasAllZip = false;
       if (options.generateAllZip !== false) {
         const allEntries = [];
-        for (const f of [dstFile, edrFile, infFile, pesFile, jefFile, vp3File, expFile, svgFile, chartFile, worksheetFile, previewFile]) {
+        for (const f of [dstFile, edrFile, infFile, pesFile, jefFile, vp3File, expFile, svgFile, chartFile, bomCsvFile, objectsJsonFile, worksheetFile, previewFile]) {
           const p = path.join(jobDir, f);
           if (fs.existsSync(p)) allEntries.push({ name: f, data: fs.readFileSync(p) });
         }
@@ -1230,6 +1410,7 @@ const server = http.createServer(async (req, res) => {
         stats,
         dstQuality,
         dstOptimization,
+        productionSpec,
         infoText,
         checkPassed: checkRes.ok && (!dstQuality || dstQuality.score >= 7.5),
         checkText,
@@ -1244,12 +1425,16 @@ const server = http.createServer(async (req, res) => {
           jefName: jefFile,
           vp3: fs.existsSync(path.join(jobDir, vp3File)) ? `/outputs/${jobId}/${vp3File}` : null,
           vp3Name: vp3File,
-          edr: `/outputs/${jobId}/${edrFile}`,
+          edr: hasEdr ? `/outputs/${jobId}/${edrFile}` : null,
           edrName: edrFile,
-          inf: `/outputs/${jobId}/${infFile}`,
+          inf: hasInf ? `/outputs/${jobId}/${infFile}` : null,
           infName: infFile,
           chart: `/outputs/${jobId}/${chartFile}`,
           chartName: chartFile,
+          bomCsv: `/outputs/${jobId}/${bomCsvFile}`,
+          bomCsvName: bomCsvFile,
+          objectsJson: fs.existsSync(path.join(jobDir, objectsJsonFile)) ? `/outputs/${jobId}/${objectsJsonFile}` : null,
+          objectsJsonName: objectsJsonFile,
           colorPackZip: `/outputs/${jobId}/${colorPackZipFile}`,
           colorPackZipName: colorPackZipFile,
           preview: `/outputs/${jobId}/${previewFile}`,

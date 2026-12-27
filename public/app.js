@@ -2,6 +2,7 @@ import { Garment3DStudio } from './modules/garment3d/Garment3DStudio.js';
 import { MerchMockupStudio } from './modules/merch/MerchMockupStudio.js';
 import { RegionSegmenter } from './modules/shared/RegionSegmenter.js';
 import { ZigZagWebEditor } from './modules/zigzag-editor/ZigZagWebEditor.js';
+import { ProModeStudio, applyProPixelPipeline, renderProductionSpecCard, countTotalProControls } from './modules/pro-digitizer/ProModeStudio.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -402,13 +403,15 @@ function updateOriginalPreview() {
     c.classList.remove('hidden');
     const useProc = $('enablePreprocess').checked &&
       ($('removeBg').checked || Number($('maxColors').value) >= 2 || Number($('contrast').value) !== 0);
-    const out = useProc ? processImageToCanvas(state.previewImgObj, 640) : (() => {
-      const tmp = document.createElement('canvas');
-      tmp.width = state.previewImgObj.naturalWidth;
-      tmp.height = state.previewImgObj.naturalHeight;
-      tmp.getContext('2d').drawImage(state.previewImgObj, 0, 0);
-      return tmp;
-    })();
+    const out = proStudio.mode === 'pro'
+      ? applyProPixelPipeline(state.previewImgObj, proStudio.getProOptions())
+      : (useProc ? processImageToCanvas(state.previewImgObj, 640) : (() => {
+          const tmp = document.createElement('canvas');
+          tmp.width = state.previewImgObj.naturalWidth;
+          tmp.height = state.previewImgObj.naturalHeight;
+          tmp.getContext('2d').drawImage(state.previewImgObj, 0, 0);
+          return tmp;
+        })());
     c.width = out.width; c.height = out.height;
     c.getContext('2d').drawImage(out, 0, 0);
     c.style.transform = `scale(${state.zoom})`;
@@ -608,9 +611,76 @@ function setPreviewMode(mode) {
   }
 }
 
+const proStudio = new ProModeStudio($('proModeMount'), {
+  onModeChange: (mode) => {
+    const isPro = mode === 'pro';
+    $('convModeStdBtn')?.classList.toggle('active', !isPro);
+    $('convModeProBtn')?.classList.toggle('active', isPro);
+    $('standardPreprocessCard')?.classList.toggle('hidden', isPro);
+    $('standardCheckGrid')?.classList.toggle('hidden', isPro);
+    $('standardQuickDetails')?.classList.toggle('hidden', isPro);
+    if ($('convModeBadge')) $('convModeBadge').textContent = isPro ? `Pro · ${countTotalProControls()} Controls` : 'Standard';
+    if ($('convModeDesc')) {
+      $('convModeDesc').textContent = isPro
+        ? 'Full commercial digitizer: 120+ stitch, machine, geometry, basting, knockdown & costing controls'
+        : 'Fast 1-click commercial conversion with smart defaults';
+    }
+    if ($('convertBtn')) {
+      $('convertBtn').textContent = isPro ? '🎛 Start Pro Conversion (120+ Engine) →' : '▶ Start Conversion →';
+    }
+    updateOriginalPreview();
+  },
+  onParamChange: () => {
+    if (proStudio?.mode === 'pro') updateOriginalPreview();
+  },
+  onApplyBaseFields: ({ machine, hoop, fabric }) => {
+    if (machine && $('machine')) { $('machine').value = machine; updateHoopsForMachine(hoop); }
+    if (fabric && $('fabric')) $('fabric').value = fabric;
+  },
+  onLog: addLog,
+});
+
+if ($('proCtrlCountLbl')) $('proCtrlCountLbl').textContent = `${countTotalProControls()} Controls`;
+$('convModeStdBtn')?.addEventListener('click', () => proStudio.setMode('standard'));
+$('convModeProBtn')?.addEventListener('click', () => proStudio.setMode('pro'));
+
 function fileToDataUrl(file) {
   const isRaster = RASTER_EXT.has(getExt(file.name));
   const internalMode = $('internalWhiteMode')?.value || 'stitch';
+
+  // 0. Pro Commercial Mode 14-Stage Artwork Pixel Pipeline
+  if (isRaster && proStudio.mode === 'pro') {
+    const proOpts = proStudio.getProOptions();
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const conditioned = applyProPixelPipeline(img, proOpts);
+        const base = file.name.replace(/\.[^.]+$/, '');
+        if (proOpts.proInternalWhiteMode !== 'raw' && (state.partsDirty || proOpts.proInternalWhiteMode === 'open')) {
+          const seg = (state.files[0] === file && state.segmenter.regions.length > 0 && state.partsDirty)
+            ? state.segmenter
+            : new RegionSegmenter();
+          if (seg !== state.segmenter || !seg.regions.length) {
+            seg.analyze(conditioned, {
+              maxDim: 440,
+              bgTolerance: Number(proOpts.bgTolerance) || 28,
+              maxColors: Number(proOpts.maxPaletteColors) || 0,
+              internalWhiteMode: proOpts.proInternalWhiteMode === 'open' ? 'open' : 'stitch',
+              removeOuterBg: proOpts.proAutoRemoveBg !== false,
+            });
+          }
+          const maskedUrl = seg.exportMaskedPngDataUrl(Number(proOpts.maxTraceResolution) || 1024);
+          resolve({ filename: `${base}.png`, dataUrl: maskedUrl || conditioned.toDataURL('image/png') });
+          return;
+        }
+        resolve({ filename: `${base}.png`, dataUrl: conditioned.toDataURL('image/png') });
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
 
   // 1. If user manually selected internal parts / colors in the Parts Editor for the active file, export exact masked PNG!
   if (isRaster && state.files[0] === file && state.partsDirty && state.segmenter.regions.length > 0) {
@@ -678,7 +748,8 @@ function fileToDataUrl(file) {
 
 function collectOptions() {
   const hoopPreset = $('hoopPreset').value;
-  return {
+  const base = {
+    conversionMode: proStudio.mode,
     machine: $('machine').value,
     hoop: hoopPreset === 'custom' ? $('customHoop').value.trim() : hoopPreset,
     fabric: $('fabric').value,
@@ -701,9 +772,24 @@ function collectOptions() {
     spm: $('machineSpm').value,
     multiSizes: $('multiSizes').value.trim(),
   };
+  if (proStudio.mode === 'pro') {
+    const pro = proStudio.getProOptions();
+    return {
+      ...base,
+      ...pro,
+      conversionMode: 'pro',
+      fillStyle: pro.proFillStyle || base.fillStyle,
+      lock: '',
+      generateAllZip: true,
+    };
+  }
+  return base;
 }
 
 function collectShopLimits() {
+  if (proStudio.mode === 'pro') {
+    return proStudio.getShopLimitsOverride();
+  }
   return {
     enabled: $('enableShopLimits').checked,
     name: $('limName').value,
@@ -845,6 +931,7 @@ function showResult(job) {
     $('editPartsQuickBtn').disabled = !(state.previewImgObj || (job.files.input && /\.(png|jpe?g|webp|gif|bmp)$/i.test(job.files.input)));
   }
   updateMockupDashboard(job);
+  renderProductionSpecCard($('productionSpecCard'), job);
   if (garment3dStudio && garment3dStudio.initialized) {
     garment3dStudio.setJob(job);
   }

@@ -141,8 +141,29 @@
               <div id="queueList" class="selected-list hidden"></div>
             </div>
 
-            <!-- Image Processing Options -->
-            <div class="card">
+            <!-- Conversion Mode Switcher: Standard Quick Mode vs Pro Commercial 120+ Engine -->
+            <div class="card conv-mode-card">
+              <div class="conv-mode-head">
+                <div>
+                  <div class="card-title"><span class="ic">⚡</span> Conversion Mode</div>
+                  <div class="muted" id="convModeDesc" style="font-size:11px;margin-top:2px;">Fast 1-click commercial conversion with smart defaults</div>
+                </div>
+                <span class="mini-tag" id="convModeBadge">Standard</span>
+              </div>
+              <div class="conv-mode-switch" role="tablist" aria-label="Conversion Mode">
+                <button type="button" class="conv-mode-btn active" id="convModeStdBtn" data-conv-mode="standard">
+                  <strong>⚡ Standard Mode</strong>
+                  <span>Fast &amp; Clean</span>
+                </button>
+                <button type="button" class="conv-mode-btn" id="convModeProBtn" data-conv-mode="pro">
+                  <strong>🎛 Pro Commercial</strong>
+                  <span id="proCtrlCountLbl">120+ Controls</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Image Processing Options (Standard Mode) -->
+            <div class="card" id="standardPreprocessCard">
               <div class="card-head">
                 <div class="card-title"><span class="ic">✎</span> Image Processing Options</div>
                 <label class="switch">
@@ -237,15 +258,15 @@
                 </label>
               </div>
 
-              <div class="check-grid">
-                <label class="check-item" title="Eliminates <0.5mm micro-stitches, enforces safe 0.40mm commercial density, and embeds Tajima TC: RGB colors"><input type="checkbox" id="commercialOptimize" checked /><span>Commercial DST Fix (9+/10)</span></label>
+              <div class="check-grid" id="standardCheckGrid">
+                <label class="check-item" title="Eliminates <0.5mm micro-stitches, enforces safe 0.46mm commercial density, and embeds Tajima TC: RGB colors"><input type="checkbox" id="commercialOptimize" checked /><span>Commercial DST Fix (9+/10)</span></label>
                 <label class="check-item"><input type="checkbox" id="hatMode" /><span>Cap / Hat Order</span></label>
                 <label class="check-item"><input type="checkbox" id="keepOverlaps" /><span>Keep Overlaps</span></label>
                 <label class="check-item"><input type="checkbox" id="overSewn" /><span>Fewer Trims (Over-sewn)</span></label>
                 <label class="check-item"><input type="checkbox" id="generateAllZip" checked /><span>All-Formats ZIP</span></label>
               </div>
 
-              <details class="pro-tuning">
+              <details class="pro-tuning" id="standardQuickDetails">
                 <summary>Pro Stitch Engine Tuning (Pull Comp, Underlay, Density, Multi-Size)</summary>
                 <div class="form-2col">
                   <label class="field">
@@ -317,6 +338,9 @@
                 </div>
               </details>
             </div>
+
+            <!-- Pro Commercial Digitizer Console (120+ Technical Embroidery & Machine Parameters) -->
+            <div id="proModeMount" class="hidden"></div>
           </div>
 
           <!-- RIGHT COLUMN -->
@@ -456,6 +480,9 @@
                 <div class="dq-metrics" id="dqMetricsRow"></div>
               </div>
             </div>
+
+            <!-- Commercial Shop Setup, 15-Needle Bar Map & Batch Costing Sheet -->
+            <div class="card hidden" id="productionSpecCard"></div>
 
             <!-- Conversion Log Card -->
             <div class="card log-card">
