@@ -982,8 +982,15 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(resolved).pipe(res);
     }
 
-    // Serve static frontend files
-    const targetRel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    // Serve static frontend files (LittleLine main site on / and /littleline; ZigZag Studio on /studio)
+    let targetRel;
+    if (pathname === '/' || pathname === '/littleline' || pathname === '/littleline/') {
+      targetRel = 'littleline.html';
+    } else if (pathname === '/studio' || pathname === '/studio/' || pathname === '/studio.html') {
+      targetRel = 'index.html';
+    } else {
+      targetRel = pathname.replace(/^\/+/, '');
+    }
     const filePath = path.resolve(PUBLIC_DIR, targetRel);
     if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       res.writeHead(404);

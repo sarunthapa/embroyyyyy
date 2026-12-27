@@ -101,6 +101,18 @@ async function initEngine() {
 
     populateMachinesAndFabrics();
     addLog(`Loaded ${caps.machines.length} machines and ${caps.fabrics.length} fabric presets from ZigZag.`, 'ok');
+
+    // Deep-link support from LittleLine homepage (/studio?tab=...&preset=...)
+    const q = new URLSearchParams(window.location.search);
+    const reqPreset = q.get('preset');
+    if (reqPreset === 'cap') {
+      const capPreset = BUILTIN_PRESETS.find((p) => /Structured Cap/i.test(p.name));
+      if (capPreset) applyPreset(capPreset);
+    }
+    const reqTab = q.get('tab');
+    if (reqTab && ['converter', 'dashboard', 'garment3d', 'merch', 'runway', 'batch', 'settings', 'history', 'presets'].includes(reqTab)) {
+      switchView(reqTab);
+    }
   } catch (err) {
     pill.className = 'status-pill err';
     pill.innerHTML = `<span class="dot"></span><span>Server Offline</span>`;
