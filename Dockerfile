@@ -12,6 +12,7 @@ RUN mkdir -p /opt/zigzag && \
     chmod +x /opt/zigzag/zigzag
 
 COPY server.mjs ./
+COPY server ./server
 COPY public ./public
 
 ENV PORT=4000

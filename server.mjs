@@ -869,6 +869,165 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, launched: fullPath });
     }
 
+    // Save & optimize a manually edited design from the in-app ZigZag WASM Editor
+    if (req.method === 'POST' && pathname === '/api/save-editor-design') {
+      const t0 = Date.now();
+      const raw = await readBody(req);
+      const payload = JSON.parse(raw.toString('utf8'));
+      const {
+        filename = 'design',
+        dstBase64 = '',
+        pesBase64 = '',
+        jefBase64 = '',
+        vp3Base64 = '',
+        svgText = '',
+        previewDataUrl = '',
+        colors = [],
+        hoop = '100x100',
+        fabric = 'standard',
+        minStitch = 0.6,
+        commercialOptimize = true,
+      } = payload;
+
+      if (!dstBase64) {
+        return sendJson(res, 400, { error: 'Missing DST data from ZigZag Editor.' });
+      }
+
+      const baseName = sanitizeBaseName(filename);
+      const jobId = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      const jobDir = path.join(OUTPUTS_DIR, jobId);
+      fs.mkdirSync(jobDir, { recursive: true });
+
+      const dstFile = `${baseName}.dst`;
+      const pesFile = `${baseName}.pes`;
+      const jefFile = `${baseName}.jef`;
+      const vp3File = `${baseName}.vp3`;
+      const edrFile = `${baseName}.edr`;
+      const infFile = `${baseName}.inf`;
+      const chartFile = `${baseName}_thread_chart.txt`;
+      const svgFile = `${baseName}.svg`;
+      const previewFile = 'preview.png';
+      const colorPackZipFile = `${baseName}_dst_color_pack.zip`;
+      const allZipFile = `${baseName}_all_formats.zip`;
+
+      const trueColors = (Array.isArray(colors) ? colors : []).map((c, idx) => {
+        const hex = typeof c === 'string' ? c : (c.hex || '#1e1e1e');
+        const matched = matchCommercialThread(hex);
+        return {
+          index: idx + 1,
+          hex: matched.hex,
+          stitches: Number(c?.stitches || 0),
+          name: matched.name,
+          madeira: matched.madeira,
+          brother: matched.brother,
+        };
+      });
+
+      const rawDst = Buffer.from(dstBase64, 'base64');
+      const optRes = optimizeDst(rawDst, {
+        name: baseName,
+        colors: trueColors,
+        minStitchMm: Math.max(0.4, Number(minStitch) || 0.6),
+        cleanMicroStitches: commercialOptimize !== false,
+        guardDensity: commercialOptimize !== false,
+      });
+      const dstPath = path.join(jobDir, dstFile);
+      fs.writeFileSync(dstPath, optRes.buffer);
+      const dstQuality = analyzeDstQuality(optRes.buffer, trueColors, hoop);
+
+      if (pesBase64) fs.writeFileSync(path.join(jobDir, pesFile), Buffer.from(pesBase64, 'base64'));
+      if (jefBase64) fs.writeFileSync(path.join(jobDir, jefFile), Buffer.from(jefBase64, 'base64'));
+      if (vp3Base64) fs.writeFileSync(path.join(jobDir, vp3File), Buffer.from(vp3Base64, 'base64'));
+      if (svgText) fs.writeFileSync(path.join(jobDir, svgFile), svgText, 'utf8');
+
+      const previewMatch = String(previewDataUrl || '').match(/^data:image\/png;base64,(.+)$/);
+      if (previewMatch) {
+        fs.writeFileSync(path.join(jobDir, previewFile), Buffer.from(previewMatch[1], 'base64'));
+      } else if (fs.existsSync(ZIGZAG_CLI)) {
+        await runZigZag(['convert', dstPath, '--hoop', String(hoop), '-o', path.join(jobDir, previewFile)], jobDir);
+      }
+
+      const edrBuf = writeEdr(trueColors);
+      const infBuf = writeInf(trueColors);
+      const chartTxt = buildColorChartTxt(baseName, trueColors, dstQuality);
+      fs.writeFileSync(path.join(jobDir, edrFile), edrBuf);
+      fs.writeFileSync(path.join(jobDir, infFile), infBuf);
+      fs.writeFileSync(path.join(jobDir, chartFile), chartTxt, 'utf8');
+
+      const packEntries = [];
+      for (const f of [dstFile, edrFile, infFile, pesFile, chartFile]) {
+        const p = path.join(jobDir, f);
+        if (fs.existsSync(p)) packEntries.push({ name: f, data: fs.readFileSync(p) });
+      }
+      fs.writeFileSync(path.join(jobDir, colorPackZipFile), createZipBuffer(packEntries));
+
+      const allEntries = [];
+      for (const f of [dstFile, edrFile, infFile, pesFile, jefFile, vp3File, svgFile, chartFile, previewFile]) {
+        const p = path.join(jobDir, f);
+        if (fs.existsSync(p)) allEntries.push({ name: f, data: fs.readFileSync(p) });
+      }
+      fs.writeFileSync(path.join(jobDir, allZipFile), createZipBuffer(allEntries));
+
+      const speed = 800;
+      const stats = {
+        fabric,
+        widthMm: dstQuality.widthMm,
+        heightMm: dstQuality.heightMm,
+        stitches: dstQuality.stitchCount,
+        colorCount: trueColors.length || dstQuality.colorCount,
+        trims: dstQuality.trimCount,
+        estMinutes: Math.max(1, Math.round(((dstQuality.stitchCount / speed) * 60 + Math.max(0, trueColors.length - 1) * 8 + dstQuality.trimCount * 2.5) / 60)),
+        colors: trueColors,
+      };
+
+      const meta = {
+        jobId,
+        createdAt: Date.now(),
+        durationSec: Number(((Date.now() - t0) / 1000).toFixed(2)),
+        originalName: `${baseName}.svg`,
+        baseName,
+        options: { machine: 'commercial-dst', hoop, fabric, commercialOptimize },
+        dstSizeBytes: optRes.buffer.length,
+        stats,
+        dstQuality,
+        dstOptimization: { removedMicro: optRes.removedMicro, removedDense: optRes.removedDense },
+        infoText: `Edited in ZigZag Web Studio\n${dstQuality.widthMm} × ${dstQuality.heightMm} mm, ${dstQuality.stitchCount} stitches, ${stats.colorCount} colors`,
+        checkPassed: dstQuality.score >= 7.5,
+        checkText: dstQuality.issues.map((i) => `${i.severity.toUpperCase()}: ${i.title} — ${i.detail}`).join('\n'),
+        files: {
+          input: fs.existsSync(path.join(jobDir, svgFile)) ? `/outputs/${jobId}/${svgFile}` : `/outputs/${jobId}/${dstFile}`,
+          dst: `/outputs/${jobId}/${dstFile}`,
+          dstName: dstFile,
+          pes: fs.existsSync(path.join(jobDir, pesFile)) ? `/outputs/${jobId}/${pesFile}` : null,
+          pesName: pesFile,
+          jef: fs.existsSync(path.join(jobDir, jefFile)) ? `/outputs/${jobId}/${jefFile}` : null,
+          jefName: jefFile,
+          vp3: fs.existsSync(path.join(jobDir, vp3File)) ? `/outputs/${jobId}/${vp3File}` : null,
+          vp3Name: vp3File,
+          edr: `/outputs/${jobId}/${edrFile}`,
+          edrName: edrFile,
+          inf: `/outputs/${jobId}/${infFile}`,
+          infName: infFile,
+          chart: `/outputs/${jobId}/${chartFile}`,
+          chartName: chartFile,
+          colorPackZip: `/outputs/${jobId}/${colorPackZipFile}`,
+          colorPackZipName: colorPackZipFile,
+          preview: fs.existsSync(path.join(jobDir, previewFile)) ? `/outputs/${jobId}/${previewFile}` : null,
+          worksheet: null,
+          svg: fs.existsSync(path.join(jobDir, svgFile)) ? `/outputs/${jobId}/${svgFile}` : null,
+          svgName: svgFile,
+          allZip: `/outputs/${jobId}/${allZipFile}`,
+          allZipName: allZipFile,
+          sizesZip: null,
+          sizesZipName: null,
+        },
+      };
+
+      fs.writeFileSync(path.join(jobDir, 'meta.json'), JSON.stringify(meta, null, 2));
+      pruneOldHistory();
+      return sendJson(res, 200, { ok: true, result: meta });
+    }
+
     if (req.method === 'POST' && pathname === '/api/convert') {
       if (!fs.existsSync(ZIGZAG_CLI)) {
         return sendJson(res, 500, { error: `ZigZag CLI not found at ${ZIGZAG_CLI}` });

@@ -1,6 +1,7 @@
 import { Garment3DStudio } from './modules/garment3d/Garment3DStudio.js';
 import { MerchMockupStudio } from './modules/merch/MerchMockupStudio.js';
 import { RegionSegmenter } from './modules/shared/RegionSegmenter.js';
+import { ZigZagWebEditor } from './modules/zigzag-editor/ZigZagWebEditor.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -67,6 +68,7 @@ function switchView(viewId) {
   if (viewId === 'history') loadHistory();
   if (viewId === 'presets') renderPresets();
   if (viewId === 'batch') renderBatchView();
+  if (viewId === 'zigzageditor') openZigZagEditor();
   if (viewId === 'dashboard') updateMockupDashboard(state.currentJob);
   if (viewId === 'garment3d') openGarment3DStudio();
   if (viewId === 'merch') openMerchStudio();
@@ -95,9 +97,7 @@ async function initEngine() {
       pill.innerHTML = `<span class="dot"></span><span>ZigZag CLI Missing</span>`;
     }
 
-    if (!state.studioAvailable) {
-      $('openStudioBtn').classList.add('hidden');
-    }
+    // In-app ZigZag Web Editor works everywhere (both localhost & Render), so keep button visible!
     if ((health.llmConfigured || health.qwenConfigured) && $('qwenKeyBadge')) {
       $('qwenKeyBadge').textContent = 'Server Key Active';
     }
@@ -116,7 +116,7 @@ async function initEngine() {
       if (capPreset) applyPreset(capPreset);
     }
     const reqTab = q.get('tab');
-    if (reqTab && ['converter', 'dashboard', 'garment3d', 'merch', 'runway', 'batch', 'settings', 'history', 'presets'].includes(reqTab)) {
+    if (reqTab && ['converter', 'zigzageditor', 'dashboard', 'garment3d', 'merch', 'runway', 'batch', 'settings', 'history', 'presets'].includes(reqTab)) {
       switchView(reqTab);
     }
   } catch (err) {
@@ -839,7 +839,7 @@ function showResult(job) {
   } else {
     $('dlSizesZip').classList.add('hidden');
   }
-  $('openStudioBtn').disabled = !state.studioAvailable;
+  $('openStudioBtn').disabled = false;
   $('tryOnGarmentBtn').disabled = !job.files.preview;
   if ($('editPartsQuickBtn')) {
     $('editPartsQuickBtn').disabled = !(state.previewImgObj || (job.files.input && /\.(png|jpe?g|webp|gif|bmp)$/i.test(job.files.input)));
@@ -1185,23 +1185,40 @@ $('batchConvertBtn').addEventListener('click', () => { switchView('converter'); 
 $('refreshHistoryBtn').addEventListener('click', loadHistory);
 
 $('openStudioBtn').addEventListener('click', async () => {
-  if (!state.currentJob) return;
-  const file = state.currentJob.files.svg ? state.currentJob.files.svgName : state.currentJob.files.dstName;
-  await fetch('/api/open-studio', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jobId: state.currentJob.jobId, file }),
-  });
-  addLog(`Opened ${file} in ZigZag Studio.`, 'ok');
+  switchView('zigzageditor');
+  if (state.currentJob) {
+    await openZigZagEditor(true);
+  }
 });
 
 loadShopLimits();
 initEngine();
 
-// ------------------------------------------------ Post-Generation Dashboard + 3D Garment Studio + Merch Studio
+// ------------------------------------------------ Embedded ZigZag WASM Studio Editor + Post-Generation Dashboard + 3D/Merch Studios
 let assetManifest = null;
 let garment3dStudio = null;
 let merchStudio = null;
+let zigZagEditor = null;
+
+async function openZigZagEditor(forceReloadJob = false) {
+  if (!zigZagEditor) {
+    zigZagEditor = new ZigZagWebEditor($('view-zigzageditor'), {
+      onLog: (msg, lvl) => addLog(msg, lvl),
+      onSavedToStudio: (job) => {
+        showResult(job);
+      },
+    });
+  }
+  await zigZagEditor.init();
+  if (state.currentJob) {
+    await zigZagEditor.loadFromConverterJob(state.currentJob, forceReloadJob);
+  } else if (state.files[0] && zigZagEditor.shapes.length === 0) {
+    const f = state.files[0];
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    await zigZagEditor.openBytes(bytes, f.name);
+  }
+  setTimeout(() => zigZagEditor.resize(), 60);
+}
 
 async function fetchAssetManifest() {
   if (assetManifest) return assetManifest;

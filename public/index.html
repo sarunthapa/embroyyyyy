@@ -32,6 +32,9 @@
       <button type="button" class="nav-pill active" data-view="converter">
         <span class="ic">⇄</span> Design Preview
       </button>
+      <button type="button" class="nav-pill" data-view="zigzageditor">
+        <span class="ic">✎</span> ZigZag Editor
+      </button>
       <button type="button" class="nav-pill" data-view="dashboard">
         <span class="ic">◈</span> Mockup Hub
       </button>
@@ -67,6 +70,10 @@
         <button type="button" class="side-item active" data-view="converter">
           <span class="side-ic">⌂</span>
           <span>Home</span>
+        </button>
+        <button type="button" class="side-item" data-view="zigzageditor">
+          <span class="side-ic">✎</span>
+          <span>ZigZag</span>
         </button>
         <button type="button" class="side-item" data-view="dashboard">
           <span class="side-ic">◈</span>
@@ -389,7 +396,7 @@
                 <a id="openWorksheet" class="act-btn disabled" target="_blank">▤ Worksheet</a>
                 <button type="button" id="editPartsQuickBtn" class="act-btn" disabled>✂ Edit Internal Parts</button>
                 <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>◈ Mockup Studio</button>
-                <button type="button" id="openStudioBtn" class="act-btn act-teal" disabled>↗ ZigZag Studio</button>
+                <button type="button" id="openStudioBtn" class="act-btn act-teal">✎ Edit in ZigZag Studio</button>
               </div>
             </div>
 
@@ -470,6 +477,9 @@
           </div>
         </div>
       </section>
+
+      <!-- ==================== VIEW: EMBEDDED ZIGZAG STUDIO EDITOR (WASM) ==================== -->
+      <section class="view" id="view-zigzageditor"></section>
 
       <!-- ==================== PART 1: POST-GENERATION MOCKUP DASHBOARD ==================== -->
       <section class="view" id="view-dashboard">
