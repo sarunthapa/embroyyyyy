@@ -1,14 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#ece0d8">
-  <title>LittleLine — 3D Custom Embroidery Studio</title>
-  <meta name="description" content="Turn any artwork into vibrant commercial machine embroidery. Watch real 3D multi-color stitches sew smoothly into heavy fabric, then digitize your own .DST onto hoodies, jackets, and caps.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@600;900&display=swap" rel="stylesheet">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07050e" />
+  <title>Little Lines Studio Engine — Your Embroidery Design, In Real Life</title>
+  <meta name="description" content="Convert your design into commercial embroidery files and preview it on interactive 3D garments or 50+ realistic merchandise products." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/landing.css" />
   <script type="importmap">
     {
       "imports": {
@@ -17,2173 +18,392 @@
       }
     }
   </script>
-  <style>
-    :root {
-      color-scheme: light;
-      --ink: #100d0c;
-      --paper: #ece0d8;
-      --paper-deep: #e2d4ca;
-      --red: #e0142a;
-      --red-hover: #bc0d21;
-      --cobalt: #1448e8;
-      --gold: #d98e0b;
-      --emerald: #0d9e6e;
-      --magenta: #d9268a;
-      --pad: clamp(20px, 3vw, 48px);
-    }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: var(--paper);
-      color: var(--ink);
-      font-family: 'Hanken Grotesk', Arial, sans-serif;
-      font-weight: 600;
-      font-size: 18px;
-      line-height: 1.38;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
-
-    body {
-      overflow-x: clip;
-    }
-
-    h1, h2, h3 {
-      margin: 0;
-      font-weight: 900;
-      letter-spacing: -.055em;
-      line-height: .88;
-    }
-
-    p {
-      margin: 0;
-      letter-spacing: -.015em;
-    }
-
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    a:focus-visible,
-    button:focus-visible {
-      outline: 3px solid var(--red);
-      outline-offset: 4px;
-      border-radius: 4px;
-    }
-
-    /* Interactive Click-to-Stitch Overlay Canvas */
-    canvas#clickStitches {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 40;
-      pointer-events: none;
-    }
-
-    /* Subtle thread-eye cursor accent on fine desktop pointers */
-    .stitch-cursor {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 0;
-      height: 0;
-      z-index: 41;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity .25s ease;
-    }
-
-    .stitch-cursor.is-on {
-      opacity: 1;
-    }
-
-    .stitch-cursor__ring {
-      position: absolute;
-      left: -13px;
-      top: -13px;
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      border: 1.5px dashed var(--red);
-      transition: transform .22s cubic-bezier(.2, 1.4, .4, 1), border-color .25s ease;
-    }
-
-    .stitch-cursor.is-down .stitch-cursor__ring {
-      transform: scale(.65) rotate(45deg);
-    }
-
-    /* Buttons & links */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      min-height: 54px;
-      padding: 0 30px;
-      border-radius: 99px;
-      border: 0;
-      background: linear-gradient(135deg, #e0142a 0%, #c81048 100%);
-      color: #fff;
-      font-size: 18px;
-      font-weight: 600;
-      letter-spacing: -.02em;
-      cursor: pointer;
-      white-space: nowrap;
-      box-shadow: 0 12px 28px -10px rgba(224, 20, 42, .45);
-      transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .3s ease, filter .25s ease;
-    }
-
-    .btn:hover {
-      transform: scale(1.04) translateY(-1px);
-      box-shadow: 0 16px 34px -10px rgba(224, 20, 42, .6);
-      filter: brightness(1.04);
-    }
-
-    .more {
-      display: inline-block;
-      padding: 8px 0 3px;
-      border-bottom: 2px solid currentColor;
-      font-size: clamp(16px, 1.35vw, 20px);
-      font-weight: 600;
-      letter-spacing: -.015em;
-      transition: color .2s ease, border-color .2s ease;
-    }
-
-    .more:hover {
-      color: var(--red);
-    }
-
-    /* ==================== NAVIGATION ==================== */
-    header.nav {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 25;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 18px var(--pad);
-      background: transparent;
-      transition: background-color .35s ease, border-color .35s ease;
-      border-bottom: 1px solid transparent;
-    }
-
-    header.nav.is-solid {
-      background: rgba(236, 224, 216, .92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom-color: rgba(16, 13, 12, .08);
-    }
-
-    .nav__logo {
-      font-weight: 900;
-      font-size: 30px;
-      line-height: 1;
-      letter-spacing: -.06em;
-    }
-
-    .nav__logo span {
-      color: var(--red);
-    }
-
-    .nav__links {
-      display: flex;
-      align-items: center;
-      gap: clamp(16px, 2.4vw, 36px);
-      font-size: 16px;
-    }
-
-    .nav__links a {
-      padding: 4px 0;
-      transition: color .2s ease;
-    }
-
-    .nav__links a:hover {
-      color: var(--red);
-    }
-
-    .nav__links a.nav__cta {
-      color: var(--red);
-      border-bottom: 2px solid var(--red);
-      padding-bottom: 2px;
-    }
-
-    /* ==================== RIGHT MULTI-COLOR STITCH RAIL ==================== */
-    .rail {
-      position: fixed;
-      z-index: 15;
-      right: calc(var(--pad) - 12px);
-      top: 50%;
-      transform: translateY(-50%);
-      width: 24px;
-      height: 30vh;
-      pointer-events: none;
-      opacity: 1;
-      transition: opacity .4s ease;
-    }
-
-    .rail.is-gone {
-      opacity: 0;
-    }
-
-    .rail__seam {
-      position: absolute;
-      left: 50%;
-      top: 0;
-      bottom: 0;
-      width: 4px;
-      transform: translateX(-50%);
-    }
-
-    .rail__marker {
-      position: absolute;
-      left: 50%;
-      top: -9px;
-      width: 18px;
-      height: 18px;
-      margin-left: -9px;
-      will-change: transform;
-    }
-
-    /* ==================== 3D MACRO EMBROIDERY SCROLL STAGE ==================== */
-    #top {
-      position: relative;
-      height: 440svh;
-      background: var(--paper-deep);
-    }
-
-    .stage {
-      position: sticky;
-      top: 0;
-      width: 100%;
-      height: 100svh;
-      overflow: hidden;
-      background: radial-gradient(circle at 50% 45%, #f6ede6 0%, #e7d8ce 58%, #d9c6b9 100%);
-    }
-
-    /* Soft bottom blend so unpinning into #garments is completely seamless */
-    .stage::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 90px;
-      background: linear-gradient(to bottom, rgba(236, 224, 216, 0) 0%, rgba(236, 224, 216, .82) 100%);
-      pointer-events: none;
-      z-index: 5;
-    }
-
-    canvas#gl {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    /* Minimal colorful thread telemetry HUD */
-    .stage-hud {
-      position: absolute;
-      left: var(--pad);
-      bottom: 26px;
-      z-index: 8;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-size: 12px;
-      letter-spacing: .12em;
-      text-transform: uppercase;
-      color: rgba(16, 13, 12, .68);
-      font-variant-numeric: tabular-nums;
-      pointer-events: none;
-      transition: opacity .4s ease;
-    }
-
-    .stage-hud.is-hidden {
-      opacity: 0;
-    }
-
-    .hud-swatch {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--red);
-      display: inline-block;
-      margin-right: 7px;
-      vertical-align: middle;
-      transition: background-color .35s ease;
-    }
-
-    .scroll-cue {
-      position: absolute;
-      right: calc(var(--pad) + 28px);
-      bottom: 26px;
-      z-index: 8;
-      font-size: 12px;
-      letter-spacing: .12em;
-      text-transform: uppercase;
-      color: rgba(16, 13, 12, .56);
-      pointer-events: none;
-      transition: opacity .4s ease;
-    }
-
-    .scroll-cue.is-hidden {
-      opacity: 0;
-    }
-
-    /* Minimal editorial overlays */
-    .say {
-      position: absolute;
-      inset: 0;
-      z-index: 10;
-      pointer-events: none;
-      visibility: hidden;
-    }
-
-    .say.is-vis {
-      visibility: visible;
-    }
-
-    .say a,
-    .say button {
-      pointer-events: auto;
-    }
-
-    .ln {
-      display: block;
-      overflow: hidden;
-      padding: .05em .08em .14em 0;
-      margin-bottom: -.14em;
-    }
-
-    .ln > span {
-      display: block;
-      will-change: transform, opacity;
-    }
-
-    .sub {
-      font-size: clamp(16px, 1.45vw, 23px);
-      line-height: 1.25;
-      margin-top: .7em;
-      color: rgba(16, 13, 12, .76);
-    }
-
-    #s0 .say__block {
-      position: absolute;
-      left: var(--pad);
-      top: 13%;
-      max-width: min(82vw, 960px);
-    }
-
-    #s0 h1 {
-      font-size: clamp(46px, 7.2vw, 124px);
-    }
-
-    #s1 .say__block {
-      position: absolute;
-      left: var(--pad);
-      top: 15%;
-      max-width: 560px;
-    }
-
-    #s1 h2 {
-      font-size: clamp(50px, 9.2vw, 168px);
-      background: linear-gradient(100deg, #e0142a 0%, #d9268a 52%, #1448e8 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-
-    #s2 .say__block {
-      position: absolute;
-      right: calc(var(--pad) + 34px);
-      top: 15%;
-      text-align: right;
-      max-width: 560px;
-    }
-
-    #s2 h2 {
-      font-size: clamp(50px, 9vw, 164px);
-      background: linear-gradient(100deg, #0d9e6e 0%, #d98e0b 55%, #e0142a 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-
-    #s3 h2 {
-      position: absolute;
-      left: var(--pad);
-      right: calc(var(--pad) + 34px);
-      top: 12%;
-      font-size: clamp(50px, 9.6vw, 176px);
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-    }
-
-    #s3 .s3-sub {
-      position: absolute;
-      left: var(--pad);
-      bottom: 34px;
-      max-width: 16em;
-      margin: 0;
-    }
-
-    #s3 .s3-btn-wrap {
-      position: absolute;
-      right: calc(var(--pad) + 34px);
-      bottom: 30px;
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      will-change: opacity;
-    }
-
-    /* ==================== ZERO-GAP EMBROIDERED GARMENTS SECTION ==================== */
-    section#garments {
-      position: relative;
-      padding: clamp(52px, 6vw, 96px) var(--pad) clamp(60px, 6.5vw, 96px);
-      overflow: clip;
-      background: var(--paper);
-    }
-
-    svg#stitchPath {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 0;
-      pointer-events: none;
-      overflow: visible;
-    }
-
-    .sec-head {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 24px;
-      flex-wrap: wrap;
-      margin-bottom: clamp(32px, 4.5vw, 60px);
-    }
-
-    .sec-head h2 {
-      font-size: clamp(42px, 6.6vw, 118px);
-    }
-
-    .sec-head p {
-      max-width: 24em;
-      font-size: clamp(16px, 1.35vw, 20px);
-      color: rgba(16, 13, 12, .72);
-    }
-
-    article.row {
-      position: relative;
-      z-index: 1;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      align-items: center;
-      gap: clamp(22px, 4vw, 68px);
-      margin-top: clamp(28px, 3.6vw, 52px);
-      opacity: 0;
-      transform: translateY(28px);
-      transition: opacity .85s cubic-bezier(.16, 1, .3, 1), transform .95s cubic-bezier(.16, 1, .3, 1);
-    }
-
-    article.row.is-shown {
-      opacity: 1;
-      transform: none;
-    }
-
-    article.row:first-of-type {
-      margin-top: 0;
-    }
-
-    article.row .row__photo {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
-
-    article.row img.garment-img {
-      width: 100%;
-      max-width: 540px;
-      max-height: 68vh;
-      height: auto;
-      object-fit: contain;
-      display: block;
-      filter: drop-shadow(0 24px 36px rgba(16, 13, 12, .13));
-      transition: transform .5s cubic-bezier(.2, .8, .2, 1);
-    }
-
-    article.row:hover img.garment-img {
-      transform: translateY(-4px) scale(1.016);
-    }
-
-    article.row.is-right .row__photo {
-      order: 2;
-    }
-
-    article.row.is-right .row__copy {
-      padding-left: clamp(0px, 4vw, 60px);
-    }
-
-    .row__kicker {
-      display: inline-block;
-      font-size: 12px;
-      letter-spacing: .14em;
-      text-transform: uppercase;
-      color: var(--red);
-      margin-bottom: 10px;
-    }
-
-    .row__kicker.cobalt { color: var(--cobalt); }
-    .row__kicker.emerald { color: var(--emerald); }
-
-    article.row h3 {
-      font-size: clamp(40px, 5.4vw, 92px);
-    }
-
-    article.row p {
-      margin-top: .8em;
-      max-width: 21em;
-      font-size: clamp(17px, 1.4vw, 21px);
-      color: rgba(16, 13, 12, .78);
-    }
-
-    .row__actions {
-      margin-top: 20px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 20px;
-    }
-
-    /* Minimal Colorful Studio Launch Block */
-    .studio-cta {
-      position: relative;
-      z-index: 1;
-      margin-top: clamp(48px, 5.5vw, 84px);
-      padding: clamp(30px, 4.2vw, 56px);
-      border-radius: 24px;
-      border: 1.5px dashed rgba(224, 20, 42, .42);
-      background: linear-gradient(135deg, rgba(255, 251, 248, .86) 0%, rgba(246, 236, 232, .84) 100%);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 26px;
-      flex-wrap: wrap;
-    }
-
-    .studio-cta h2 {
-      font-size: clamp(36px, 4.8vw, 82px);
-    }
-
-    .studio-cta p {
-      margin-top: .6em;
-      max-width: 25em;
-      font-size: clamp(16px, 1.3vw, 19px);
-      color: rgba(16, 13, 12, .74);
-    }
-
-    .studio-cta__actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 20px;
-    }
-
-    /* ==================== MOBILE / PORTRAIT ==================== */
-    @media (max-width: 760px), (orientation: portrait) {
-      .nav__logo { font-size: 25px; }
-      .nav__links { font-size: 15px; }
-      .rail { right: 4px; height: 24vh; }
-
-      #s0 .say__block,
-      #s1 .say__block,
-      #s2 .say__block {
-        left: 20px;
-        right: 36px;
-        top: 84px;
-        text-align: left;
-        max-width: none;
-      }
-
-      #s0 h1 { font-size: min(13.5vw, 84px); }
-      #s1 h2, #s2 h2 { font-size: min(16.5vw, 104px); }
-
-      #s3 h2 {
-        left: 20px;
-        right: 36px;
-        top: 84px;
-        flex-direction: column;
-        font-size: min(18vw, 112px);
-      }
-
-      #s3 .s3-sub { left: 20px; right: 36px; bottom: 98px; }
-      #s3 .s3-btn-wrap { left: 20px; right: 20px; bottom: 28px; }
-
-      article.row { grid-template-columns: 1fr; gap: 18px; }
-      article.row.is-right .row__photo { order: 0; }
-      article.row.is-right .row__copy { padding-left: 0; }
-      .scroll-cue { display: none; }
-    }
-
-    @media (max-width: 460px) {
-      .nav__hide-xs { display: none; }
-    }
-
-    @media (hover: none) {
-      .stitch-cursor { display: none !important; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .btn, article.row, article.row img.garment-img {
-        transition: none;
-      }
-      article.row {
-        opacity: 1;
-        transform: none;
-      }
-    }
-  </style>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 </head>
 <body>
-  <!-- Fullscreen Interactive Click-to-Stitch Embroidery Overlay -->
-  <canvas id="clickStitches" aria-hidden="true"></canvas>
-  <div class="stitch-cursor" id="stitchCursor" aria-hidden="true">
-    <div class="stitch-cursor__ring" id="stitchCursorRing"></div>
-  </div>
+  <div class="ll-backdrop" aria-hidden="true"></div>
+  <div class="ll-silk-waves" aria-hidden="true"></div>
 
-  <header class="nav" id="nav">
-    <a class="nav__logo" href="#top">LittleLine<span>.</span></a>
-    <nav class="nav__links" aria-label="Main navigation">
-      <a href="#garments">Clothes</a>
-      <a href="/runway.html" class="nav__hide-xs">Runway</a>
-      <a href="/studio" class="nav__cta">Stitch Studio</a>
-    </nav>
-  </header>
-
-  <!-- Multi-color stitched progress rail -->
-  <div class="rail" id="rail" aria-hidden="true">
-    <svg class="rail__seam" viewBox="0 0 4 200" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="railThreadGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#e0142a" />
-          <stop offset="33%" stop-color="#1448e8" />
-          <stop offset="66%" stop-color="#0d9e6e" />
-          <stop offset="100%" stop-color="#f2a814" />
-        </linearGradient>
-      </defs>
-      <line x1="2" y1="0" x2="2" y2="200" stroke="url(#railThreadGrad)" stroke-width="2.2" stroke-dasharray="5.5 4.5" stroke-linecap="round" />
-    </svg>
-    <svg class="rail__marker" id="railMarker" viewBox="0 0 24 24" width="18" height="18">
-      <circle cx="12" cy="12" r="9.5" fill="#e0142a" id="railBallFill" />
-      <path d="M5 9C9 7.2 15 7.2 19 9M4 13C9 11 15 11.4 20 13.8M6 17C10 15.2 14.5 15.6 18.5 17.4" fill="none" stroke="rgba(0,0,0,0.42)" stroke-width="1.3" stroke-linecap="round" />
-      <circle cx="12" cy="12" r="2.2" fill="#ece0d8" />
-    </svg>
-  </div>
-
-  <main>
-    <!-- ==================== 60 FPS CONTINUOUS 6-COLOR 3D MACRO EMBROIDERY STAGE ==================== -->
-    <div id="top">
-      <div class="stage" id="stage">
-        <canvas id="gl" role="img" aria-label="Interactive 3D macro embroidery sewing vibrant crimson, cobalt, emerald, gold, magenta, and deep indigo stitches continuously into heavy woven twill fabric"></canvas>
-
-        <div class="stage-hud" id="stageHud">
-          <span><i class="hud-swatch" id="hudSwatch"></i><strong id="hudStitches">0</strong> STITCHES</span>
-          <span id="hudPhase">CONTINUOUS TATAMI</span>
+  <!-- ==================== NAVIGATION ==================== -->
+  <header class="ll-nav">
+    <div class="ll-wrap ll-nav-inner">
+      <a class="ll-brand" href="/littleline" aria-label="Little Lines Studio Engine Home">
+        <svg class="ll-brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="llNavGrad1" x1="8" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#c084fc" />
+              <stop offset="50%" stop-color="#a855f7" />
+              <stop offset="100%" stop-color="#7c3aed" />
+            </linearGradient>
+            <linearGradient id="llNavGrad2" x1="18" y1="12" x2="58" y2="54" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="65%" stop-color="#e9d5ff" />
+              <stop offset="100%" stop-color="#a855f7" />
+            </linearGradient>
+          </defs>
+          <!-- Stylized stitched double-L monogram matching brand identity -->
+          <path d="M24 11L11 46H32" stroke="url(#llNavGrad1)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M36 17L23 52H49" stroke="url(#llNavGrad2)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M37 36H53" stroke="url(#llNavGrad1)" stroke-width="6.5" stroke-linecap="round" />
+        </svg>
+        <div class="ll-brand-text">
+          <span class="ll-brand-name">Little Lines</span>
+          <span class="ll-brand-sub">Studio Engine</span>
         </div>
-        <div class="scroll-cue" id="scrollCue">Scroll to stitch · Click anywhere to sew ↓</div>
+      </a>
 
-        <div class="say" id="s0">
-          <div class="say__block">
-            <h1>
-              <span class="ln"><span>It starts with</span></span>
-              <span class="ln"><span>one stitch.</span></span>
-            </h1>
-            <p class="sub"><span class="ln"><span>Vibrant 40wt rayon threads sewn directly into heavy fabric.</span></span></p>
+      <nav class="ll-links" aria-label="Primary Navigation">
+        <a class="ll-link active" href="#hero">Home</a>
+        <a class="ll-link" href="/studio">Convert</a>
+        <div class="ll-dropdown" id="mockupsDropdown">
+          <button type="button" class="ll-link" aria-haspopup="true" aria-expanded="false">
+            Mockups
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="ll-drop-menu" role="menu">
+            <a class="ll-drop-item" href="/studio?tab=garment3d" role="menuitem">
+              <strong>3D Garment Studio</strong>
+              <span>Interactive 360° GLB apparel</span>
+            </a>
+            <a class="ll-drop-item" href="/studio?tab=merch" role="menuitem">
+              <strong>Merch Studio (50+)</strong>
+              <span>T-Shirts, Caps, Bags &amp; Drinkware</span>
+            </a>
+            <a class="ll-drop-item" href="/runway.html" role="menuitem">
+              <strong>Try the Look — Runway</strong>
+              <span>6 full-body editorial models</span>
+            </a>
           </div>
         </div>
+        <a class="ll-link" href="#cta">Pricing</a>
+        <a class="ll-link" href="#features">About</a>
+      </nav>
 
-        <div class="say" id="s1">
-          <div class="say__block">
-            <h2><span class="ln"><span>Color.</span></span></h2>
-            <p class="sub"><span class="ln"><span>Continuous serpentine tatami rows. Zero jumps, pure sheen.</span></span></p>
-          </div>
-        </div>
-
-        <div class="say" id="s2">
-          <div class="say__block">
-            <h2><span class="ln"><span>3D Puff.</span></span></h2>
-            <p class="sub"><span class="ln"><span>High-loft satin columns locked tight across every curve.</span></span></p>
-          </div>
-        </div>
-
-        <div class="say" id="s3">
-          <h2>
-            <span class="ln"><span>Your</span></span>
-            <span class="ln"><span>mark.</span></span>
-          </h2>
-          <p class="sub s3-sub"><span class="ln"><span>Any image digitized to .DST and stitched onto real clothes.</span></span></p>
-          <div class="s3-btn-wrap" data-fade>
-            <a class="btn" href="/studio">Create your embroidery →</a>
-          </div>
-        </div>
+      <div class="ll-nav-right">
+        <button type="button" class="ll-icon-btn" id="themeToggleBtn" aria-label="Toggle studio ambient brightness" title="Toggle studio ambient lighting">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+        <a class="btn-violet sm" href="/studio">Get Started →</a>
+        <button type="button" class="ll-icon-btn ll-mobile-toggle" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
     </div>
 
-    <!-- ==================== EMBROIDERED GARMENTS (MULTI-COLOR STITCH SEAM) ==================== -->
-    <section id="garments">
-      <svg id="stitchPath" aria-hidden="true">
-        <defs>
-          <linearGradient id="seamColorGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#e0142a" />
-            <stop offset="32%" stop-color="#1448e8" />
-            <stop offset="65%" stop-color="#0d9e6e" />
-            <stop offset="100%" stop-color="#d9268a" />
-          </linearGradient>
-          <mask id="seamMask" maskUnits="userSpaceOnUse">
-            <path id="seamMaskPath" fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" />
-          </mask>
-        </defs>
-        <g mask="url(#seamMask)">
-          <path id="seamShadow" fill="none" stroke="rgba(16,13,12,0.14)" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="12 7" transform="translate(1.5, 2.5)" />
-          <path id="seamMain" fill="none" stroke="url(#seamColorGrad)" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="12 7" />
-          <path id="seamSheen" fill="none" stroke="rgba(255,255,255,0.55)" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 12" stroke-dashoffset="-2" transform="translate(-0.8, -1)" />
-          <path id="seamHoles" fill="none" stroke="rgba(16,13,12,0.52)" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1.2 17.8" stroke-dashoffset="-12.5" />
-        </g>
-      </svg>
+    <div class="ll-mobile-drawer" id="mobileDrawer">
+      <a href="#hero">Home</a>
+      <a href="/studio">Convert Photo / PNG to .DST</a>
+      <a href="/studio?tab=garment3d">3D Garment Studio</a>
+      <a href="/studio?tab=merch">50+ Merch Studio</a>
+      <a href="/runway.html">Try the Look — Runway</a>
+      <a href="#cta">Pricing &amp; Get Started</a>
+    </div>
+  </header>
 
-      <div class="sec-head">
-        <h2>Stitched on<br>real clothes.</h2>
-        <p>Upload any PNG or photo. Download production <code>.DST</code> files and preview real multi-color embroidery.</p>
-      </div>
+  <main>
+    <!-- ==================== HERO SECTION ==================== -->
+    <section class="ll-hero" id="hero">
+      <div class="ll-wrap ll-hero-grid">
+        <div class="ll-hero-copy">
+          <div class="ll-pill hero-stagger">
+            <span aria-hidden="true">★</span> Premium Embroidery Solution
+          </div>
 
-      <article class="row" id="hoodie">
-        <div class="row__photo">
-          <img
-            class="garment-img"
-            src="/assets/merch/apparel/hoodie_front.jpg"
-            data-emb-slot="hoodie"
-            alt="Heavyweight cream hoodie with custom multi-color embroidered chest crest"
-            width="900"
-            height="900"
-            loading="lazy"
-          />
-        </div>
-        <div class="row__copy">
-          <span class="row__kicker">01 · Heavyweight Fleece</span>
-          <h3>The Hoodie.</h3>
-          <p>480gsm combed fleece tuned for vibrant multi-color emblems and raised 3D puff stitching.</p>
-          <div class="row__actions">
-            <a class="btn" href="/studio?tab=garment3d">Stitch on Hoodie →</a>
-            <a class="more" href="/studio">Convert your image</a>
+          <h1 class="ll-hero-h1 hero-stagger">
+            Your Embroidery<br />
+            Design, <span class="accent">In Real Life</span>
+          </h1>
+
+          <p class="ll-hero-desc hero-stagger">
+            Convert your design and see it on 3D garments or 50+ merchandise products with stunning realism.
+          </p>
+
+          <div class="ll-hero-actions hero-stagger">
+            <a class="btn-violet" href="/studio">Start Converting →</a>
+            <a class="btn-outline" href="#merch-collection">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor" stroke="none"/>
+              </svg>
+              Explore Mockups
+            </a>
+          </div>
+
+          <div class="ll-trust hero-stagger">
+            <div class="ll-avatars" aria-hidden="true">
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#7c3aed,#4c1d95);">AR</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#a855f7,#6d28d9);">MK</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#6366f1,#312e81);">ST</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#ec4899,#7e22ce);">JL</span>
+            </div>
+            <span class="ll-trust-txt">Trusted by 100k+ Creators</span>
           </div>
         </div>
-      </article>
 
-      <article class="row is-right" id="varsity">
-        <div class="row__photo">
-          <img
-            class="garment-img"
-            src="/assets/merch/apparel/varsity_jacket_front.jpg"
-            data-emb-slot="varsity"
-            alt="Wool and leather varsity jacket with vibrant embroidered emblem"
-            width="900"
-            height="900"
-            loading="lazy"
-          />
-        </div>
-        <div class="row__copy">
-          <span class="row__kicker cobalt">02 · Wool &amp; Leather</span>
-          <h3>The Varsity.</h3>
-          <p>Engineered for dense satin borders, chenille crests, and multi-thread full-back embroidery.</p>
-          <div class="row__actions">
-            <a class="btn" href="/studio?tab=garment3d">3D Garment Studio →</a>
-            <a class="more" href="/runway.html">Try on Runway models</a>
+        <!-- Interactive 3D Floating Black Hoodie + Orbiting Purple Thread + Tilted Real Embroidery Swatch -->
+        <div class="ll-hero-visual">
+          <div class="ll-hero-3d-shell" id="hero3dShell">
+            <div class="ll-hero-3d-canvas" id="hero3dContainer" aria-label="Interactive 3D black hoodie with raised purple embroidered Little Lines logo and animated purple embroidery thread"></div>
+            <div class="ll-hero-3d-fallback" id="hero3dFallback" hidden>
+              <img src="/assets/merch/apparel/hoodie_front.jpg" alt="3D Black Hoodie with Little Lines Embroidery" />
+            </div>
+            <div class="ll-hero-3d-hint">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              <span id="hero3dStatus">Interactive 3D Hoodie · Drag to Rotate</span>
+            </div>
           </div>
-        </div>
-      </article>
 
-      <article class="row" id="cap">
-        <div class="row__photo">
-          <img
-            class="garment-img"
-            src="/assets/merch/headwear/baseball_cap_front.jpg"
-            data-emb-slot="cap"
-            alt="Structured 6-panel cap with colorful raised crown embroidery"
-            width="900"
-            height="900"
-            loading="lazy"
-          />
-        </div>
-        <div class="row__copy">
-          <span class="row__kicker emerald">03 · Structured Crown</span>
-          <h3>The Cap.</h3>
-          <p>Automatic center-out, bottom-up cap sewing order for crisp front-crown 3D puff.</p>
-          <div class="row__actions">
-            <a class="btn" href="/studio?preset=cap">Digitize for Caps →</a>
-            <a class="more" href="/studio?tab=merch">56 Merch Mockups</a>
+          <!-- Tilted "Real Embroidery Texture" Close-Up Detail Card -->
+          <div class="ll-macro-float" id="heroMacroFloat">
+            <div class="ll-macro-note">
+              <span>Real Embroidery<br />Texture</span>
+              <svg class="ll-macro-arrow" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 6 C30 8, 36 22, 26 38" />
+                <path d="M22 33 L26 38 L32 34" />
+              </svg>
+            </div>
+            <div class="ll-macro-card">
+              <canvas id="heroStitchMacro" width="360" height="332" aria-label="Close-up raised purple embroidery stitch animation on dark fabric"></canvas>
+              <button type="button" class="ll-macro-replay" id="replayMacroBtn" title="Replay stitch animation">↻ Stitch</button>
+            </div>
           </div>
-        </div>
-      </article>
-
-      <div class="studio-cta" id="studio-launch">
-        <div>
-          <span class="row__kicker">LittleLine Studio · ZigZag v0.1.28</span>
-          <h2>Upload. Stitch. Wear.</h2>
-          <p>Any image to commercial <code>.DST</code>—plus interactive 3D garments, 56 merch mockups, and 6 Runway looks.</p>
-        </div>
-        <div class="studio-cta__actions">
-          <a class="btn" href="/studio">Open Stitch Studio →</a>
-          <a class="more" href="/runway.html">Try the Look Runway</a>
         </div>
       </div>
     </section>
+
+    <!-- ==================== 4-ITEM FEATURE STRIP ==================== -->
+    <section class="ll-feature-strip" id="features" aria-label="Key Platform Capabilities">
+      <div class="ll-wrap">
+        <div class="ll-strip-bar">
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">Interactive 3D Preview</div>
+              <div class="ll-strip-sub">Rotate · Zoom · Customize</div>
+            </div>
+          </div>
+
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">50+ Merch Options</div>
+              <div class="ll-strip-sub">Apparel, Bags, Drinkware &amp; More</div>
+            </div>
+          </div>
+
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12l4 6-10 13L2 9l4-6z"/><path d="M2 9h20M12 22L8 9l4-6 4 6-4 13z"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">True Embroidery Look</div>
+              <div class="ll-strip-sub">With Real Thread Detail</div>
+            </div>
+          </div>
+
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">High-Quality Export</div>
+              <div class="ll-strip-sub">PNG, HD &amp; Commercial .DST</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TWO STUDIO FEATURE CARDS ==================== -->
+    <section class="ll-studios" id="studios">
+      <div class="ll-wrap ll-studios-grid">
+        <!-- LEFT CARD: 3D GARMENT STUDIO -->
+        <article class="ll-studio-card" id="garment-studio-card">
+          <div class="ll-studio-copy">
+            <span class="ll-pill caps">✦ 3D GARMENT STUDIO</span>
+            <h2>See Your Design in 3D</h2>
+            <p>Explore your embroidery design on realistic 3D apparel.</p>
+            <ul class="ll-check-list">
+              <li><span class="ll-check-dot">✓</span> Rotate 360°</li>
+              <li><span class="ll-check-dot">✓</span> Change Colors</li>
+              <li><span class="ll-check-dot">✓</span> Adjust Placement</li>
+              <li><span class="ll-check-dot">✓</span> Export High-Quality</li>
+            </ul>
+            <a class="btn-white" href="/studio?tab=garment3d">Try 3D Studio →</a>
+          </div>
+
+          <div class="ll-g3d-visual">
+            <div class="ll-g3d-stage-wrap">
+              <div class="ll-g3d-canvas" id="card3dContainer" aria-label="Interactive 360-degree 3D garment turntable preview"></div>
+              <div class="ll-360-badge">
+                <svg width="64" height="14" viewBox="0 0 80 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                  <path d="M6 7 C22 15, 58 15, 74 7" stroke-linecap="round"/>
+                  <path d="M10 4 L5 7 L9 11" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M70 4 L75 7 L71 11" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                360°
+              </div>
+            </div>
+
+            <div class="ll-g3d-thumbs" id="card3dVariants" aria-label="Switch 3D garment color and style">
+              <button type="button" class="ll-g3d-thumb active" data-variant="0" title="Jet Black Hoodie"><canvas width="80" height="86"></canvas></button>
+              <button type="button" class="ll-g3d-thumb" data-variant="1" title="Crisp White T-Shirt"><canvas width="80" height="86"></canvas></button>
+              <button type="button" class="ll-g3d-thumb" data-variant="2" title="Midnight Navy Hoodie"><canvas width="80" height="86"></canvas></button>
+              <button type="button" class="ll-g3d-thumb" data-variant="3" title="Deep Forest Hoodie"><canvas width="80" height="86"></canvas></button>
+            </div>
+          </div>
+        </article>
+
+        <!-- RIGHT CARD: MERCH STUDIO -->
+        <article class="ll-studio-card" id="merch-studio-card">
+          <div class="ll-studio-copy">
+            <span class="ll-pill caps">🛍 MERCH STUDIO</span>
+            <h2>Explore 50+ Merch Products</h2>
+            <p>Apply your design on a wide range of merchandise.</p>
+            <ul class="ll-check-list">
+              <li><span class="ll-check-dot">✓</span> T-Shirts, Mugs, Bags</li>
+              <li><span class="ll-check-dot">✓</span> Caps, Bottles &amp; More</li>
+              <li><span class="ll-check-dot">✓</span> Realistic Mockups</li>
+              <li><span class="ll-check-dot">✓</span> Download Instantly</li>
+            </ul>
+            <a class="btn-white" href="/studio?tab=merch">Explore Merch →</a>
+          </div>
+
+          <div class="ll-merch-stage" aria-label="Merch Studio showcase: T-shirt, Tote bag, Cap, and Mug with embroidered logo">
+            <div class="ll-merch-cluster" id="merchCluster">
+              <canvas class="ll-mc-item ll-mc-tote" data-cluster-id="canvas-tote-bag" width="320" height="320" title="Canvas Tote Bag"></canvas>
+              <canvas class="ll-mc-item ll-mc-tee" data-cluster-id="classic-tshirt" width="340" height="340" title="Classic White T-Shirt"></canvas>
+              <canvas class="ll-mc-item ll-mc-cap" data-cluster-id="baseball-cap" width="300" height="300" title="Black Baseball Cap"></canvas>
+              <canvas class="ll-mc-item ll-mc-mug" data-cluster-id="ceramic-mug" width="280" height="280" title="Ceramic Coffee Mug"></canvas>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==================== MERCHANDISE GALLERY ==================== -->
+    <section class="ll-gallery-sec" id="merch-collection">
+      <div class="ll-wrap">
+        <div class="ll-gallery-bar">
+          <div class="ll-gallery-copy">
+            <span class="ll-pill caps">★ OUR MERCH COLLECTION</span>
+            <h2>From Fashion to Everyday Essentials</h2>
+            <p>Turn your design into something truly special.</p>
+            <a class="btn-outline" href="/studio?tab=merch" style="padding:9px 18px; font-size:13px;">View All Products →</a>
+          </div>
+
+          <div class="ll-gallery-rail-wrap">
+            <div class="ll-gallery-rail" id="merchGalleryRail" role="list"></div>
+            <div class="ll-gallery-arrows">
+              <button type="button" class="ll-arrow-btn" id="galPrevBtn" aria-label="Scroll merch left">←</button>
+              <button type="button" class="ll-arrow-btn" id="galNextBtn" aria-label="Scroll merch right">→</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FINAL CTA & MACRO EMBROIDERY FOOTER ==================== -->
+    <section class="ll-final-cta" id="cta">
+      <div class="ll-wrap ll-final-grid">
+        <div class="ll-footer-macro">
+          <canvas id="footerStitchMacro" width="420" height="310" aria-label="Macro raised purple and white LL embroidery stitched into dark charcoal fleece"></canvas>
+        </div>
+
+        <div class="ll-footer-trust">
+          <span class="ll-pill caps">★ TRUSTED BY CREATORS</span>
+          <p>Join thousands of designers who bring their ideas to life with <strong>Little Lines</strong>.</p>
+          <div class="ll-stars-row">
+            <div class="ll-avatars" aria-hidden="true">
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#7c3aed,#4c1d95);">AR</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#a855f7,#6d28d9);">MK</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#6366f1,#312e81);">ST</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#ec4899,#7e22ce);">JL</span>
+            </div>
+            <div>
+              <div class="ll-stars" aria-label="4.9 out of 5 stars">★★★★★</div>
+              <div class="ll-stars-meta">4.9/5 from 100k+ users</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ll-divider-v" aria-hidden="true"></div>
+
+        <div class="ll-footer-action">
+          <h2>Ready to Get Started?</h2>
+          <p>Turn your creativity into reality today.</p>
+          <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+            <a class="btn-violet" href="/studio">Start Converting Free →</a>
+            <a class="btn-outline" href="/runway.html" style="padding:11px 18px; font-size:13.5px;">Try the Look Runway</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sweeping Braided Purple Embroidery Thread & Silver Needle SVG -->
+      <svg class="ll-footer-thread-svg" viewBox="0 0 700 160" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="ftThreadGrad" x1="0" y1="80" x2="680" y2="80" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#6d28d9" stop-opacity="0.2" />
+            <stop offset="35%" stop-color="#a855f7" />
+            <stop offset="75%" stop-color="#c084fc" />
+            <stop offset="100%" stop-color="#7c3aed" />
+          </linearGradient>
+          <linearGradient id="ftNeedleGrad" x1="600" y1="15" x2="680" y2="145" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="45%" stop-color="#cbd5e1" />
+            <stop offset="100%" stop-color="#64748b" />
+          </linearGradient>
+          <filter id="ftGlow" x="-10%" y="-30%" width="120%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <path id="footerThreadPath" d="M-20 148 C90 78, 175 102, 240 132 C315 164, 420 154, 495 112 C560 76, 620 42, 652 72 C682 100, 624 148, 560 120" stroke="url(#ftThreadGrad)" stroke-width="5.5" stroke-linecap="round" filter="url(#ftGlow)" />
+        <path id="footerThreadStrand" d="M-20 152 C92 84, 178 106, 242 136 C318 168, 424 156, 498 115 C564 80, 616 48, 646 76" stroke="#e9d5ff" stroke-width="1.4" stroke-dasharray="9 6" stroke-linecap="round" opacity="0.82" />
+        <!-- Gleaming silver embroidery needle tilted into thread loop -->
+        <g transform="translate(620, 86) rotate(32)">
+          <ellipse cx="0" cy="-64" rx="2.6" ry="9" fill="none" stroke="#e2e8f0" stroke-width="2" />
+          <path d="M-2.4 -56 L2.4 -56 L0.5 68 L-0.5 68 Z" fill="url(#ftNeedleGrad)" />
+        </g>
+      </svg>
+    </section>
   </main>
 
-  <script type="module">
-    import * as THREE from 'three';
-    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-
-    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    const lerp = (a, b, t) => a + (b - a) * t;
-    const seg = (s, a, b) => clamp((s - a) / (b - a), 0, 1);
-    const easeOutCubic = (k) => 1 - Math.pow(1 - k, 3);
-    const smoothstep = (e0, e1, x) => {
-      const t = clamp((x - e0) / (e1 - e0), 0, 1);
-      return t * t * (3 - 2 * t);
-    };
-
-    // Rich 6-color commercial 40wt rayon thread palette (Isacord / Madeira inspired)
-    const THREAD_PALETTE = [
-      { name: 'SCARLET', hex: 0xe0142a, css: '#e0142a', sheen: 0xffa6b0 }, // 0
-      { name: 'COBALT',  hex: 0x1448e8, css: '#1448e8', sheen: 0x9ac2ff }, // 1
-      { name: 'EMERALD', hex: 0x0d9e6e, css: '#0d9e6e', sheen: 0x8ef5d0 }, // 2
-      { name: 'GOLD',    hex: 0xf2a814, css: '#f2a814', sheen: 0xfff2b0 }, // 3
-      { name: 'MAGENTA', hex: 0xd9268a, css: '#d9268a', sheen: 0xffa6dc }, // 4
-      { name: 'INDIGO',  hex: 0x19152b, css: '#19152b', sheen: 0x9f96cc }, // 5
-    ];
-
-    // ==================== INTERACTIVE CLICK-TO-STITCH EMBROIDERY CANVAS ====================
-    // Clicking anywhere sews real crisp miniature multi-color embroidery motifs (cross-stitch stars,
-    // satin eyelets, mini lock-stitch sprigs) that stitch in sequentially & fade smoothly away!
-    // Click-and-drag sews a live running-stitch trail behind the cursor!
-    const clickCanvas = document.getElementById('clickStitches');
-    const clickCtx = clickCanvas.getContext('2d');
-    const cursorEl = document.getElementById('stitchCursor');
-    const cursorRing = document.getElementById('stitchCursorRing');
-
-    const activeClickStitches = []; // { x0, y0, x1, y1, color, sheen, width, born, delay, dur, hold, fade }
-    let clickColorIdx = 0;
-    let cursorX = -100, cursorY = -100, targetCurX = -100, targetCurY = -100;
-    let isPointerDown = false;
-    let lastTrailX = 0, lastTrailY = 0;
-
-    function resizeClickCanvas() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      clickCanvas.width = Math.round(window.innerWidth * dpr);
-      clickCanvas.height = Math.round(window.innerHeight * dpr);
-      clickCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    resizeClickCanvas();
-
-    function spawnClickEmbroidery(x, y) {
-      const now = performance.now();
-      const pal = THREAD_PALETTE[clickColorIdx % 5]; // cycle through scarlet, cobalt, emerald, gold, magenta
-      const pal2 = THREAD_PALETTE[(clickColorIdx + 2) % 5];
-      const motifType = clickColorIdx % 3;
-      clickColorIdx++;
-
-      if (cursorRing) cursorRing.style.borderColor = pal.css;
-
-      if (motifType === 0) {
-        // Cross-stitch star + corner lock stitches
-        const r = 13 + Math.random() * 5;
-        const angles = [Math.PI * 0.25, Math.PI * 0.75, 0, Math.PI * 0.5];
-        angles.forEach((a, i) => {
-          const rad = i < 2 ? r : r * 0.78;
-          const c = i < 2 ? pal : pal2;
-          activeClickStitches.push({
-            x0: x - Math.cos(a) * rad, y0: y - Math.sin(a) * rad,
-            x1: x + Math.cos(a) * rad, y1: y + Math.sin(a) * rad,
-            color: c.css, width: i < 2 ? 3.4 : 2.6,
-            born: now, delay: i * 48, dur: 110, hold: 780, fade: 950,
-          });
-        });
-      } else if (motifType === 1) {
-        // Mini 6-petal satin embroidery rosette
-        const petals = 6;
-        const baseA = Math.random() * Math.PI;
-        for (let i = 0; i < petals; i++) {
-          const a = baseA + (i / petals) * Math.PI * 2;
-          const rIn = 3.5;
-          const rOut = 15 + (i % 2) * 3;
-          activeClickStitches.push({
-            x0: x + Math.cos(a) * rIn, y0: y + Math.sin(a) * rIn,
-            x1: x + Math.cos(a) * rOut, y1: y + Math.sin(a) * rOut,
-            color: i % 2 === 0 ? pal.css : pal2.css, width: 3.6,
-            born: now, delay: i * 36, dur: 95, hold: 820, fade: 950,
-          });
-        }
-      } else {
-        // Curved miniature running-stitch sprig (5 sequential stitches)
-        const baseA = Math.random() * Math.PI * 2;
-        const step = 11;
-        let px = x - Math.cos(baseA) * 20;
-        let py = y - Math.sin(baseA) * 20;
-        for (let i = 0; i < 5; i++) {
-          const a = baseA + Math.sin(i * 0.9) * 0.45;
-          const nx = px + Math.cos(a) * step;
-          const ny = py + Math.sin(a) * step;
-          activeClickStitches.push({
-            x0: px, y0: py, x1: nx, y1: ny,
-            color: i % 2 === 0 ? pal.css : pal2.css, width: 3.2,
-            born: now, delay: i * 42, dur: 85, hold: 800, fade: 950,
-          });
-          px = nx + Math.cos(a) * 3.5;
-          py = ny + Math.sin(a) * 3.5;
-        }
-      }
-
-      // Cap buffer cleanly
-      while (activeClickStitches.length > 260) activeClickStitches.shift();
-    }
-
-    function drawSingle2DStitch(ctx, st, grow, alpha) {
-      const ex = lerp(st.x0, st.x1, grow);
-      const ey = lerp(st.y0, st.y1, grow);
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.lineCap = 'round';
-
-      // Tiny dark cloth needle-entry puncture dots at stitch ends
-      ctx.fillStyle = 'rgba(16, 13, 12, 0.48)';
-      ctx.beginPath();
-      ctx.arc(st.x0, st.y0, st.width * 0.46, 0, Math.PI * 2);
-      if (grow > 0.72) ctx.arc(ex, ey, st.width * 0.46, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Raised thread cast shadow
-      ctx.strokeStyle = 'rgba(16, 13, 12, 0.28)';
-      ctx.lineWidth = st.width + 0.6;
-      ctx.beginPath();
-      ctx.moveTo(st.x0 + 1.0, st.y0 + 1.8);
-      ctx.lineTo(ex + 1.0, ey + 1.8);
-      ctx.stroke();
-
-      // Primary glossy rayon yarn body
-      ctx.strokeStyle = st.color;
-      ctx.lineWidth = st.width;
-      ctx.beginPath();
-      ctx.moveTo(st.x0, st.y0);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
-
-      // Silky rayon highlight ridge along top of thread
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.44)';
-      ctx.lineWidth = Math.max(0.9, st.width * 0.28);
-      ctx.beginPath();
-      ctx.moveTo(st.x0 - 0.4, st.y0 - 0.7);
-      ctx.lineTo(ex - 0.4, ey - 0.7);
-      ctx.stroke();
-
-      ctx.restore();
-    }
-
-    function renderClickStitches(now) {
-      // Smooth custom stitch cursor companion
-      if (finePointer && cursorEl) {
-        cursorX += (targetCurX - cursorX) * 0.26;
-        cursorY += (targetCurY - cursorY) * 0.26;
-        cursorEl.style.transform = `translate3d(${cursorX.toFixed(1)}px, ${cursorY.toFixed(1)}px, 0)`;
-      }
-
-      if (activeClickStitches.length === 0) return;
-      clickCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-
-      for (let i = activeClickStitches.length - 1; i >= 0; i--) {
-        const st = activeClickStitches[i];
-        const age = now - st.born - st.delay;
-        if (age < 0) continue;
-        const totalLife = st.dur + st.hold + st.fade;
-        if (age >= totalLife) {
-          activeClickStitches.splice(i, 1);
-          continue;
-        }
-        const grow = easeOutCubic(clamp(age / st.dur, 0, 1));
-        const fadeOut = age > st.dur + st.hold
-          ? 1 - smoothstep(0, st.fade, age - st.dur - st.hold)
-          : 1;
-        drawSingle2DStitch(clickCtx, st, grow, fadeOut);
-      }
-
-      if (activeClickStitches.length === 0) {
-        clickCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      }
-    }
-
-    window.addEventListener('pointermove', (e) => {
-      if (finePointer && cursorEl) {
-        targetCurX = e.clientX;
-        targetCurY = e.clientY;
-        if (!cursorEl.classList.contains('is-on')) {
-          cursorX = e.clientX;
-          cursorY = e.clientY;
-          cursorEl.classList.add('is-on');
-        }
-      }
-      // If mouse button is held & dragged, sew continuous miniature running-stitches!
-      if (isPointerDown) {
-        const dist = Math.hypot(e.clientX - lastTrailX, e.clientY - lastTrailY);
-        if (dist >= 17) {
-          const pal = THREAD_PALETTE[clickColorIdx % 5];
-          const dx = (e.clientX - lastTrailX) / dist;
-          const dy = (e.clientY - lastTrailY) / dist;
-          activeClickStitches.push({
-            x0: lastTrailX + dx * 2, y0: lastTrailY + dy * 2,
-            x1: e.clientX - dx * 2, y1: e.clientY - dy * 2,
-            color: pal.css, width: 3.1,
-            born: performance.now(), delay: 0, dur: 80, hold: 750, fade: 900,
-          });
-          lastTrailX = e.clientX;
-          lastTrailY = e.clientY;
-          if (activeClickStitches.length > 260) activeClickStitches.shift();
-        }
-      }
-    }, { passive: true });
-
-    window.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      isPointerDown = true;
-      lastTrailX = e.clientX;
-      lastTrailY = e.clientY;
-      cursorEl?.classList.add('is-down');
-      spawnClickEmbroidery(e.clientX, e.clientY);
-    }, { passive: true });
-
-    window.addEventListener('pointerup', () => {
-      isPointerDown = false;
-      cursorEl?.classList.remove('is-down');
-    }, { passive: true });
-
-    window.addEventListener('pointerleave', () => {
-      isPointerDown = false;
-      cursorEl?.classList.remove('is-on', 'is-down');
-    }, { passive: true });
-
-    // ==================== PROCEDURAL PBR TWILL FABRIC & TWISTED RAYON TEXTURES ====================
-    function createTwillFabricTextures() {
-      const size = 512;
-      const colorC = document.createElement('canvas');
-      colorC.width = size; colorC.height = size;
-      const cc = colorC.getContext('2d');
-
-      const bumpC = document.createElement('canvas');
-      bumpC.width = size; bumpC.height = size;
-      const bc = bumpC.getContext('2d');
-
-      const cImg = cc.createImageData(size, size);
-      const bImg = bc.createImageData(size, size);
-      const cd = cImg.data;
-      const bd = bImg.data;
-
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const i = (y * size + x) * 4;
-          const diag = Math.sin((x + y) * 0.58);
-          const warp = Math.sin(x * 1.15) * 0.35;
-          const weft = Math.sin(y * 1.15) * 0.35;
-          const micro = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-          const weave = 0.5 + 0.28 * diag + 0.14 * warp + 0.14 * weft + (micro - 0.5) * 0.08;
-
-          cd[i] = clamp(Math.round(229 + weave * 19), 0, 255);
-          cd[i + 1] = clamp(Math.round(218 + weave * 18), 0, 255);
-          cd[i + 2] = clamp(Math.round(207 + weave * 17), 0, 255);
-          cd[i + 3] = 255;
-
-          const bv = clamp(Math.round(weave * 255), 0, 255);
-          bd[i] = bd[i + 1] = bd[i + 2] = bv; bd[i + 3] = 255;
-        }
-      }
-      cc.putImageData(cImg, 0, 0);
-      bc.putImageData(bImg, 0, 0);
-
-      const map = new THREE.CanvasTexture(colorC);
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.wrapS = map.wrapT = THREE.RepeatWrapping;
-      map.repeat.set(9, 9);
-      map.anisotropy = 8;
-
-      const bumpMap = new THREE.CanvasTexture(bumpC);
-      bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-      bumpMap.repeat.set(9, 9);
-      bumpMap.anisotropy = 8;
-
-      return { map, bumpMap };
-    }
-
-    function createTwistedYarnBumpTexture() {
-      const w = 128, h = 64;
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      const ctx = c.getContext('2d');
-      const img = ctx.createImageData(w, h);
-      const d = img.data;
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const i = (y * w + x) * 4;
-          const twist = 0.5 + 0.45 * Math.sin(x * 0.55 + y * 0.42);
-          const ply = 0.5 + 0.5 * Math.sin(x * 0.25 - y * 0.18);
-          const val = clamp(Math.round((twist * 0.7 + ply * 0.3) * 255), 0, 255);
-          d[i] = d[i + 1] = d[i + 2] = val; d[i + 3] = 255;
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(2, 1);
-      return tex;
-    }
-
-    // ==================== CONTINUOUS SERPENTINE 6-COLOR STITCH PROGRAM (ZERO RANDOM JUMPS!) ====================
-    // Every tatami fill sweeps continuously back-and-forth (boustrophedon) with adjacent row stepping,
-    // so the needle flows smoothly across the cloth like a real Tajima multi-needle machine!
-    function buildContinuousEmbroideryProgram() {
-      const stitches = [];
-      const add = (x0, z0, x1, z1, group, thick, loft, phaseLabel) => {
-        const dx = x1 - x0, dz = z1 - z0;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.015) return;
-        stitches.push({
-          mx: (x0 + x1) * 0.5,
-          mz: (z0 + z1) * 0.5,
-          x0, z0, x1, z1,
-          len,
-          angle: Math.atan2(dz, dx),
-          group,
-          thick,
-          loft,
-          phaseLabel,
-        });
-      };
-
-      // Helper: continuous boustrophedon (serpentine back-and-forth) tatami fill inside a predicate region
-      function addSerpentineTatami({ angleRad, rowStep, stitchLen, maxR, predicate, group, thick, loft, phaseLabel }) {
-        const cosA = Math.cos(angleRad), sinA = Math.sin(angleRad);
-        let rowIdx = 0;
-        for (let u = -maxR; u <= maxR; u += rowStep) {
-          const stagger = (rowIdx % 4) * (stitchLen * 0.25);
-          const rowStitches = [];
-          for (let v = -maxR + stagger; v < maxR; v += stitchLen) {
-            const v2 = Math.min(maxR, v + stitchLen * 0.96);
-            const x0 = u * cosA - v * sinA;
-            const z0 = u * sinA + v * cosA;
-            const x1 = u * cosA - v2 * sinA;
-            const z1 = u * sinA + v2 * cosA;
-            const mx = (x0 + x1) * 0.5;
-            const mz = (z0 + z1) * 0.5;
-            if (Math.hypot(mx, mz) > maxR) continue;
-            if (predicate(mx, mz)) {
-              rowStitches.push([x0, z0, x1, z1]);
-            }
-          }
-          if (rowStitches.length > 0) {
-            // Alternate row direction so needle NEVER jumps back to the start of the row!
-            if (rowIdx % 2 === 1) {
-              rowStitches.reverse();
-              for (const [x0, z0, x1, z1] of rowStitches) {
-                add(x1, z1, x0, z0, group, thick, loft, phaseLabel);
-              }
-            } else {
-              for (const [x0, z0, x1, z1] of rowStitches) {
-                add(x0, z0, x1, z1, group, thick, loft, phaseLabel);
-              }
-            }
-            rowIdx++;
-          }
-        }
-      }
-
-      const innerR = 1.43;
-      const waveTop = (x) => -0.36 + Math.sin(x * 1.45 + 0.3) * 0.24;
-      const waveBot = (x) =>  0.34 + Math.cos(x * 1.35 - 0.2) * 0.22;
-
-      // --- 1. Continuous Circular Edge-Walk Underlay (Indigo-Black) ---
-      const uSteps = 60;
-      for (let i = 0; i < uSteps; i++) {
-        const a0 = (i / uSteps) * Math.PI * 2;
-        const a1 = ((i + 1) / uSteps) * Math.PI * 2;
-        add(Math.cos(a0) * 1.56, Math.sin(a0) * 1.56, Math.cos(a1) * 1.56, Math.sin(a1) * 1.56, 5, 0.020, 0.018, 'UNDERLAY');
-      }
-
-      // --- 2. Royal Cobalt Upper Sky Tatami (Continuous Serpentine!) ---
-      addSerpentineTatami({
-        angleRad: Math.PI * 0.18,
-        rowStep: 0.068,
-        stitchLen: 0.25,
-        maxR: innerR,
-        predicate: (x, z) => z < waveTop(x) - 0.04,
-        group: 1, // Cobalt
-        thick: 0.034,
-        loft: 0.048,
-        phaseLabel: 'COBALT TATAMI',
-      });
-
-      // --- 3. Emerald Jade Mid-Band Tatami (Continuous Serpentine!) ---
-      addSerpentineTatami({
-        angleRad: -Math.PI * 0.16,
-        rowStep: 0.068,
-        stitchLen: 0.25,
-        maxR: innerR,
-        predicate: (x, z) => z >= waveTop(x) + 0.04 && z <= waveBot(x) - 0.04,
-        group: 2, // Emerald
-        thick: 0.034,
-        loft: 0.050,
-        phaseLabel: 'EMERALD TATAMI',
-      });
-
-      // --- 4. Sunburst Marigold Gold Lower Tatami (Continuous Serpentine!) ---
-      addSerpentineTatami({
-        angleRad: Math.PI * 0.24,
-        rowStep: 0.068,
-        stitchLen: 0.25,
-        maxR: innerR,
-        predicate: (x, z) => z > waveBot(x) + 0.04,
-        group: 3, // Gold
-        thick: 0.034,
-        loft: 0.048,
-        phaseLabel: 'GOLD TATAMI',
-      });
-
-      // --- 5. Sweeping Raised 3D Puff Scarlet Satin Wave (Continuous Left → Right) ---
-      const ribN = 92;
-      for (let i = 0; i <= ribN; i++) {
-        const t = i / ribN;
-        const x = lerp(-1.42, 1.42, t);
-        const z = waveTop(x);
-        const slope = Math.cos(x * 1.45 + 0.3) * 1.45 * 0.24;
-        const nLen = Math.hypot(-slope, 1);
-        const nx = -slope / nLen, nz = 1 / nLen;
-        const hw = 0.115 * (0.80 + 0.25 * Math.sin(t * Math.PI));
-        if (i % 2 === 0) add(x - nx * hw, z - nz * hw, x + nx * hw, z + nz * hw, 0, 0.030, 0.095, 'SCARLET 3D PUFF');
-        else add(x + nx * hw, z + nz * hw, x - nx * hw, z - nz * hw, 0, 0.030, 0.095, 'SCARLET 3D PUFF');
-      }
-
-      // --- 6. Sweeping Raised Magenta Orchid Satin Wave (Continuous Right → Left!) ---
-      for (let i = ribN; i >= 0; i--) {
-        const t = i / ribN;
-        const x = lerp(-1.42, 1.42, t);
-        const z = waveBot(x);
-        const slope = -Math.sin(x * 1.35 - 0.2) * 1.35 * 0.22;
-        const nLen = Math.hypot(-slope, 1);
-        const nx = -slope / nLen, nz = 1 / nLen;
-        const hw = 0.11 * (0.80 + 0.25 * Math.sin(t * Math.PI));
-        if (i % 2 === 0) add(x - nx * hw, z - nz * hw, x + nx * hw, z + nz * hw, 4, 0.030, 0.095, 'MAGENTA SATIN');
-        else add(x + nx * hw, z + nz * hw, x - nx * hw, z - nz * hw, 4, 0.030, 0.095, 'MAGENTA SATIN');
-      }
-
-      // --- 7. High-Loft Outer Velvet-Indigo Satin Medallion Border (Continuous 360° Ring) ---
-      const bN = 200;
-      for (let i = 0; i < bN; i++) {
-        const a = (i / bN) * Math.PI * 2;
-        const c = Math.cos(a), s = Math.sin(a);
-        const rIn = 1.44, rOut = 1.76;
-        if (i % 2 === 0) add(c * rIn, s * rIn, c * rOut, s * rOut, 5, 0.034, 0.118, 'SATIN BORDER');
-        else add(c * rOut, s * rOut, c * rIn, s * rIn, 5, 0.034, 0.118, 'SATIN BORDER');
-      }
-
-      // --- 8. Center Scarlet & Gold Raised Star Lock-Finish (Continuous Radial Arms) ---
-      const arms = 6;
-      for (let arm = 0; arm < arms; arm++) {
-        const ang = (arm / arms) * Math.PI * 2;
-        const ca = Math.cos(ang), sa = Math.sin(ang);
-        const px = -sa, pz = ca;
-        const grp = arm % 2 === 0 ? 0 : 3; // alternating scarlet & gold star rays
-        for (let k = 0; k < 18; k++) {
-          const frac = k / 17;
-          const dist = lerp(0.05, 0.48, frac);
-          const hw = 0.105 * Math.sin(frac * Math.PI);
-          const cx = ca * dist, cz = sa * dist;
-          if (k % 2 === 0) add(cx - px * hw, cz - pz * hw, cx + px * hw, cz + pz * hw, grp, 0.028, 0.132, 'LOCK FINISH');
-          else add(cx + px * hw, cz + pz * hw, cx - px * hw, cz - pz * hw, grp, 0.028, 0.132, 'LOCK FINISH');
-        }
-      }
-
-      return stitches;
-    }
-
-    function createCurvedStitchGeometry() {
-      const curvePts = [];
-      const segs = 10;
-      for (let i = 0; i <= segs; i++) {
-        const t = i / segs;
-        const x = t - 0.5;
-        const y = Math.pow(Math.sin(t * Math.PI), 0.60);
-        curvePts.push(new THREE.Vector3(x, y, 0));
-      }
-      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts), 10, 0.5, 6, false);
-    }
-
-    // ==================== INITIALIZE THREE.JS 3D MACRO EMBROIDERY SCENE ====================
-    const navEl = document.getElementById('nav');
-    const railEl = document.getElementById('rail');
-    const railMarker = document.getElementById('railMarker');
-    const railBallFill = document.getElementById('railBallFill');
-    const topEl = document.getElementById('top');
-    const stageEl = document.getElementById('stage');
-    const glCanvas = document.getElementById('gl');
-    const hudEl = document.getElementById('stageHud');
-    const hudSwatch = document.getElementById('hudSwatch');
-    const hudStitches = document.getElementById('hudStitches');
-    const hudPhase = document.getElementById('hudPhase');
-    const scrollCue = document.getElementById('scrollCue');
-
-    const overlays = [
-      { el: document.getElementById('s0'), t: [-0.5, -0.1, 0.14, 0.23] },
-      { el: document.getElementById('s1'), t: [0.25, 0.34, 0.49, 0.57] },
-      { el: document.getElementById('s2'), t: [0.59, 0.67, 0.79, 0.85] },
-      { el: document.getElementById('s3'), t: [0.86, 0.94, 2.0, 2.5] },
-    ].map((o) => ({
-      ...o,
-      lines: [...o.el.querySelectorAll('.ln > span')],
-      fades: [...o.el.querySelectorAll('[data-fade]')],
-    }));
-
-    const stitches = buildContinuousEmbroideryProgram();
-    const totalStitchCount = stitches.length;
-    const groupIndices = THREAD_PALETTE.map(() => []);
-    stitches.forEach((st, idx) => groupIndices[st.group].push(idx));
-
-    let glReady = false;
-    let renderer, scene, camera, keyLight, needleGroup, eyeRingMat, liveThreadMesh, liveThreadMat, needleDimpleMesh, fiberParticles;
-    let groupMeshes = [];
-    let holeMesh = null;
-    const THREAD_SEGS = 24;
-
-    const dummy = new THREE.Object3D();
-    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
-    const upVec = new THREE.Vector3(0, 1, 0);
-    const segDir = new THREE.Vector3();
-    const segMid = new THREE.Vector3();
-    const segQuat = new THREE.Quaternion();
-
-    // Smooth camera spline paths (100% decoupled from needle jitter -> ZERO camera shakes!)
-    const camPosCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3( 1.85, 1.05,  1.85), // p=0.00: extreme macro right across the twill weave
-      new THREE.Vector3(-1.45, 1.38,  2.15), // p=0.25: sweeping low orbit over Cobalt & Emerald tatami
-      new THREE.Vector3(-1.75, 1.92,  1.55), // p=0.50: golden & scarlet wave closeup
-      new THREE.Vector3( 1.95, 2.45,  2.15), // p=0.75: elevated 3/4 view over raised 3D puff satin border
-      new THREE.Vector3( 0.00, 4.90,  2.20), // p=1.00: crisp finalized overhead hero composition
-    ], false, 'centripetal', 0.5);
-
-    const camLookCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3( 0.65, 0.08,  0.15),
-      new THREE.Vector3(-0.22, 0.07, -0.35),
-      new THREE.Vector3( 0.12, 0.08,  0.18),
-      new THREE.Vector3( 0.05, 0.06,  0.04),
-      new THREE.Vector3( 0.00, 0.00,  0.10),
-    ], false, 'centripetal', 0.5);
-
-    const camTmpPos = new THREE.Vector3();
-    const camTmpLook = new THREE.Vector3();
-
-    // Smoothly damped needle coordinates so thread changes glide gracefully instead of snapping!
-    let smoothNeedleX = stitches[0].x0;
-    let smoothNeedleZ = stitches[0].z0;
-    let smoothThreadColor = new THREE.Color(THREAD_PALETTE[0].hex);
-    const targetThreadColor = new THREE.Color(THREAD_PALETTE[0].hex);
-    let mouseParX = 0, mouseParY = 0, curParX = 0, curParY = 0;
-
-    window.addEventListener('pointermove', (e) => {
-      mouseParX = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-      mouseParY = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-    }, { passive: true });
-
-    function initWebGL() {
-      try {
-        renderer = new THREE.WebGLRenderer({
-          canvas: glCanvas,
-          antialias: true,
-          alpha: false,
-          powerPreference: 'high-performance',
-        });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-        scene = new THREE.Scene();
-        scene.background = new THREE.Color('#e8dbd2');
-        scene.fog = new THREE.Fog('#e8dbd2', 7.0, 17.0);
-
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        pmrem.dispose();
-
-        camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.05, 40);
-
-        const hemi = new THREE.HemisphereLight(0xfffaf6, 0xcab9ab, 0.78);
-        scene.add(hemi);
-
-        keyLight = new THREE.DirectionalLight(0xfff7ee, 2.4);
-        keyLight.position.set(-3.2, 5.4, 3.6);
-        keyLight.castShadow = true;
-        keyLight.shadow.mapSize.set(1024, 1024);
-        keyLight.shadow.camera.near = 1;
-        keyLight.shadow.camera.far = 14;
-        const d = 3.2;
-        keyLight.shadow.camera.left = -d;
-        keyLight.shadow.camera.right = d;
-        keyLight.shadow.camera.top = d;
-        keyLight.shadow.camera.bottom = -d;
-        keyLight.shadow.bias = -0.0005;
-        scene.add(keyLight);
-
-        const rimLight = new THREE.DirectionalLight(0xffffff, 1.25);
-        rimLight.position.set(3.8, 2.8, -3.2);
-        scene.add(rimLight);
-
-        // Heavy Woven Cotton Twill Fabric Plane
-        const fabricTex = createTwillFabricTextures();
-        const fabricGeo = new THREE.PlaneGeometry(18, 18, 64, 64);
-        fabricGeo.rotateX(-Math.PI / 2);
-        const posAttr = fabricGeo.attributes.position;
-        for (let i = 0; i < posAttr.count; i++) {
-          const x = posAttr.getX(i), z = posAttr.getZ(i);
-          const waveMask = smoothstep(2.1, 5.2, Math.hypot(x, z));
-          posAttr.setY(i, (Math.sin(x * 0.75 + z * 0.4) * 0.14 + Math.cos(z * 0.9) * 0.09) * waveMask);
-        }
-        fabricGeo.computeVertexNormals();
-
-        const fabricMesh = new THREE.Mesh(fabricGeo, new THREE.MeshStandardMaterial({
-          map: fabricTex.map,
-          bumpMap: fabricTex.bumpMap,
-          bumpScale: 0.045,
-          roughness: 0.87,
-          metalness: 0.0,
-        }));
-        fabricMesh.receiveShadow = true;
-        scene.add(fabricMesh);
-
-        // Warm beechwood embroidery hoop
-        const hoopGeo = new THREE.TorusGeometry(2.55, 0.058, 18, 96);
-        hoopGeo.rotateX(Math.PI / 2);
-        const hoopMesh = new THREE.Mesh(hoopGeo, new THREE.MeshStandardMaterial({
-          color: 0xd2bca5,
-          roughness: 0.58,
-          metalness: 0.06,
-        }));
-        hoopMesh.position.y = 0.03;
-        hoopMesh.receiveShadow = true;
-        scene.add(hoopMesh);
-
-        // 6 Glossy PBR Rayon Thread Materials
-        const yarnBump = createTwistedYarnBumpTexture();
-        const stitchGeo = createCurvedStitchGeometry();
-
-        groupMeshes = THREAD_PALETTE.map((pal, gIdx) => {
-          const mat = new THREE.MeshPhysicalMaterial({
-            color: pal.hex,
-            bumpMap: yarnBump,
-            bumpScale: 0.025,
-            roughness: 0.30,
-            metalness: 0.06,
-            sheen: 0.90,
-            sheenRoughness: 0.26,
-            sheenColor: new THREE.Color(pal.sheen),
-          });
-          const list = groupIndices[gIdx];
-          const im = new THREE.InstancedMesh(stitchGeo, mat, Math.max(1, list.length));
-          im.castShadow = true;
-          im.receiveShadow = true;
-          for (let i = 0; i < list.length; i++) im.setMatrixAt(i, zeroMat);
-          im.instanceMatrix.needsUpdate = true;
-          scene.add(im);
-          return im;
-        });
-
-        // Micro needle-entry cloth dimples
-        const holeGeo = new THREE.CircleGeometry(0.020, 8);
-        holeGeo.rotateX(-Math.PI / 2);
-        holeMesh = new THREE.InstancedMesh(
-          holeGeo,
-          new THREE.MeshBasicMaterial({ color: 0x261d17, transparent: true, opacity: 0.38, depthWrite: false }),
-          totalStitchCount * 2
-        );
-        for (let i = 0; i < totalStitchCount * 2; i++) holeMesh.setMatrixAt(i, zeroMat);
-        holeMesh.instanceMatrix.needsUpdate = true;
-        scene.add(holeMesh);
-
-        // Polished Chrome Commercial Embroidery Needle + Presser Foot
-        needleGroup = new THREE.Group();
-        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf0f4fa, metalness: 0.96, roughness: 0.11 });
-        const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.019, 1.35, 16), chromeMat);
-        shank.position.y = 0.85;
-        shank.castShadow = true;
-        needleGroup.add(shank);
-
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.22, 16), chromeMat);
-        tip.rotation.x = Math.PI;
-        tip.position.y = 0.08;
-        tip.castShadow = true;
-        needleGroup.add(tip);
-
-        eyeRingMat = new THREE.MeshStandardMaterial({ color: 0xe0142a, roughness: 0.32 });
-        const eyeRing = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.005, 8, 16), eyeRingMat);
-        eyeRing.position.y = 0.21;
-        needleGroup.add(eyeRing);
-
-        const footRing = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.015, 10, 24), chromeMat);
-        footRing.rotation.x = Math.PI / 2;
-        footRing.position.y = 0.135;
-        needleGroup.add(footRing);
-        scene.add(needleGroup);
-
-        // Volumetric 3D Glossy Feeding Thread (smoothly shifts thread colors!)
-        const segGeo = new THREE.CylinderGeometry(0.017, 0.017, 1.0, 8, 1);
-        liveThreadMat = new THREE.MeshPhysicalMaterial({
-          color: 0xe0142a,
-          bumpMap: yarnBump,
-          bumpScale: 0.02,
-          roughness: 0.30,
-          metalness: 0.05,
-          sheen: 0.90,
-          sheenRoughness: 0.26,
-          sheenColor: new THREE.Color(0xffffff),
-        });
-        liveThreadMesh = new THREE.InstancedMesh(segGeo, liveThreadMat, THREAD_SEGS);
-        liveThreadMesh.castShadow = true;
-        scene.add(liveThreadMesh);
-
-        // Cloth compression ring at needle puncture point
-        const dimpleGeo = new THREE.RingGeometry(0.018, 0.082, 24);
-        dimpleGeo.rotateX(-Math.PI / 2);
-        needleDimpleMesh = new THREE.Mesh(
-          dimpleGeo,
-          new THREE.MeshBasicMaterial({ color: 0x3b2c22, transparent: true, opacity: 0.24, depthWrite: false })
-        );
-        needleDimpleMesh.position.y = 0.005;
-        scene.add(needleDimpleMesh);
-
-        // Colorful Floating Micro Rayon Thread Fiber Motes (vertex colors matching our 6-thread palette!)
-        const pCount = 135;
-        const pPos = new Float32Array(pCount * 3);
-        const pCol = new Float32Array(pCount * 3);
-        const cTmp = new THREE.Color();
-        for (let i = 0; i < pCount; i++) {
-          pPos[i * 3] = (Math.random() - 0.5) * 6.8;
-          pPos[i * 3 + 1] = 0.10 + Math.random() * 2.1;
-          pPos[i * 3 + 2] = (Math.random() - 0.5) * 6.8;
-          cTmp.setHex(i % 3 === 0 ? 0xfff8f2 : THREAD_PALETTE[i % 5].hex);
-          pCol[i * 3] = cTmp.r;
-          pCol[i * 3 + 1] = cTmp.g;
-          pCol[i * 3 + 2] = cTmp.b;
-        }
-        const pGeo = new THREE.BufferGeometry();
-        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-        pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
-        fiberParticles = new THREE.Points(pGeo, new THREE.PointsMaterial({
-          size: 0.032,
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.58,
-          depthWrite: false,
-        }));
-        scene.add(fiberParticles);
-
-        glReady = true;
-      } catch (err) {
-        console.warn('WebGL fallback:', err);
-        glReady = false;
-      }
-    }
-
-    let lastRenderedStitchFloat = -1;
-
-    function update3DScene(p, dt, timeSec) {
-      if (!glReady) return;
-
-      // Start with initial underlay + vibrant cobalt opening stitches already sewn on Frame 0!
-      const sewProg = lerp(0.085, 1.0, clamp(p / 0.86, 0, 1));
-      const exactFloat = sewProg * totalStitchCount;
-      const activeIdx = Math.min(totalStitchCount - 1, Math.floor(exactFloat));
-
-      // Smooth overlapping 3.5-stitch sewing wave (eliminates abrupt single-stitch pop!)
-      if (Math.abs(exactFloat - lastRenderedStitchFloat) > 0.015) {
-        lastRenderedStitchFloat = exactFloat;
-        const localCounter = THREAD_PALETTE.map(() => 0);
-
-        for (let i = 0; i < totalStitchCount; i++) {
-          const st = stitches[i];
-          const g = st.group;
-          const slot = localCounter[g]++;
-          const vis = smoothstep(0, 3.2, exactFloat - i);
-
-          if (vis <= 0.001) {
-            groupMeshes[g].setMatrixAt(slot, zeroMat);
-            holeMesh.setMatrixAt(i * 2, zeroMat);
-            holeMesh.setMatrixAt(i * 2 + 1, zeroMat);
-          } else {
-            const grow = easeOutCubic(vis);
-            const curLen = st.len * grow;
-            const curMx = lerp(st.x0, st.mx, grow);
-            const curMz = lerp(st.z0, st.mz, grow);
-
-            dummy.position.set(curMx, 0.004, curMz);
-            dummy.rotation.set(0, -st.angle, 0);
-            dummy.scale.set(curLen, st.loft * (0.35 + 0.65 * grow), st.thick);
-            dummy.updateMatrix();
-            groupMeshes[g].setMatrixAt(slot, dummy.matrix);
-
-            dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(1, 1, 1);
-            dummy.position.set(st.x0, 0.003, st.z0);
-            dummy.updateMatrix();
-            holeMesh.setMatrixAt(i * 2, dummy.matrix);
-
-            if (vis > 0.55) {
-              dummy.position.set(st.x1, 0.003, st.z1);
-              dummy.updateMatrix();
-              holeMesh.setMatrixAt(i * 2 + 1, dummy.matrix);
-            } else {
-              holeMesh.setMatrixAt(i * 2 + 1, zeroMat);
-            }
-          }
-        }
-        groupMeshes.forEach((im) => { im.instanceMatrix.needsUpdate = true; });
-        holeMesh.instanceMatrix.needsUpdate = true;
-      }
-
-      // Smoothly damped needle glide (NEVER teleports harshly even across color changes!)
-      const curSt = stitches[activeIdx] || stitches[0];
-      const frac = exactFloat - Math.floor(exactFloat);
-      const liftOff = smoothstep(0.85, 0.96, p);
-
-      const rawNeedleX = lerp(curSt.x0, curSt.x1, clamp(frac, 0, 1));
-      const rawNeedleZ = lerp(curSt.z0, curSt.z1, clamp(frac, 0, 1));
-      const glideAlpha = 1 - Math.exp(-dt / 0.045);
-      smoothNeedleX += (rawNeedleX - smoothNeedleX) * glideAlpha;
-      smoothNeedleZ += (rawNeedleZ - smoothNeedleZ) * glideAlpha;
-
-      // Lift needle slightly higher whenever transitioning smoothly across a color-zone boundary
-      const travelGap = Math.hypot(rawNeedleX - smoothNeedleX, rawNeedleZ - smoothNeedleZ);
-      const jumpLift = clamp(travelGap * 0.45, 0, 0.42);
-      const plungeY = Math.sin(frac * Math.PI) * 0.22 + jumpLift;
-
-      needleGroup.position.set(smoothNeedleX, 0.015 + plungeY + liftOff * 3.8, smoothNeedleZ);
-      needleGroup.visible = liftOff < 0.99;
-
-      // Smooth thread color blend on live volumetric thread & needle eye!
-      const pal = THREAD_PALETTE[curSt.group] || THREAD_PALETTE[0];
-      targetThreadColor.setHex(pal.hex);
-      smoothThreadColor.lerp(targetThreadColor, 1 - Math.exp(-dt / 0.12));
-      liveThreadMat.color.copy(smoothThreadColor);
-      eyeRingMat.color.copy(smoothThreadColor);
-
-      if (needleDimpleMesh) {
-        needleDimpleMesh.position.set(smoothNeedleX, 0.005, smoothNeedleZ);
-        const dimpleScale = clamp((1.12 - plungeY * 2.1) * (1 - liftOff), 0.001, 1.2);
-        needleDimpleMesh.scale.setScalar(dimpleScale);
-        needleDimpleMesh.visible = liftOff < 0.95 && jumpLift < 0.15;
-      }
-
-      liveThreadMesh.visible = liftOff < 0.95;
-      if (liveThreadMesh.visible) {
-        const pullShrink = 1 - liftOff;
-        const p0 = new THREE.Vector3(smoothNeedleX, 0.012 + jumpLift * 0.6 + liftOff * 1.4, smoothNeedleZ);
-        const p1 = new THREE.Vector3(smoothNeedleX + 0.04, 0.22 + plungeY * 0.9 + liftOff * 2.6, smoothNeedleZ + 0.03);
-        const p2 = new THREE.Vector3(smoothNeedleX - 0.15, 1.35 + liftOff * 2.2, smoothNeedleZ - 0.18);
-        const p3 = new THREE.Vector3(smoothNeedleX - 0.06, 3.65 + liftOff * 2.0, smoothNeedleZ - 0.10);
-        const pts = new THREE.CubicBezierCurve3(p0, p1, p2, p3).getPoints(THREAD_SEGS);
-
-        for (let i = 0; i < THREAD_SEGS; i++) {
-          const a = pts[i], b = pts[i + 1];
-          segDir.subVectors(b, a);
-          const segLen = segDir.length();
-          segMid.addVectors(a, b).multiplyScalar(0.5);
-          segDir.normalize();
-          segQuat.setFromUnitVectors(upVec, segDir);
-          dummy.position.copy(segMid);
-          dummy.quaternion.copy(segQuat);
-          dummy.scale.set(pullShrink, segLen * 1.06, pullShrink);
-          dummy.updateMatrix();
-          liveThreadMesh.setMatrixAt(i, dummy.matrix);
-        }
-        liveThreadMesh.instanceMatrix.needsUpdate = true;
-      }
-
-      // Colorful micro fiber particles gentle ambient float
-      if (fiberParticles) {
-        fiberParticles.rotation.y = timeSec * 0.045;
-        fiberParticles.position.y = Math.sin(timeSec * 0.6) * 0.05;
-      }
-
-      // Smooth finalization specular light sweep across completed multi-color embroidery
-      if (keyLight) {
-        const finishSweep = smoothstep(0.84, 1.0, p);
-        keyLight.position.set(lerp(-3.2, 2.5, finishSweep), 5.4, lerp(3.6, 2.0, finishSweep));
-      }
-
-      // Pure C²-continuous spline camera + gentle mouse parallax (ZERO needle-jump camera shakes!)
-      const isPort = window.innerWidth <= 760 || window.innerHeight > window.innerWidth;
-      const distMult = isPort ? 1.32 : 1.0;
-
-      curParX += (mouseParX - curParX) * (1 - Math.exp(-dt / 0.25));
-      curParY += (mouseParY - curParY) * (1 - Math.exp(-dt / 0.25));
-
-      camPosCurve.getPoint(clamp(p, 0, 1), camTmpPos);
-      camLookCurve.getPoint(clamp(p, 0, 1), camTmpLook);
-
-      const breath = reduced ? 0 : Math.sin(timeSec * 0.65) * 0.035;
-      camera.position.set(
-        camTmpPos.x * distMult + curParX * 0.18 + breath,
-        camTmpPos.y * distMult - curParY * 0.08,
-        camTmpPos.z * distMult
-      );
-      camera.lookAt(camTmpLook.x, camTmpLook.y, camTmpLook.z);
-
-      renderer.render(scene, camera);
-
-      // Update minimal telemetry HUD + right rail bobbin color!
-      const doneStitches = Math.min(totalStitchCount, Math.round(exactFloat));
-      hudStitches.textContent = (doneStitches * 6).toLocaleString();
-      hudPhase.textContent = p >= 0.89 ? 'EMBROIDERY COMPLETE' : (curSt.phaseLabel || 'STITCHING');
-      hudSwatch.style.backgroundColor = pal.css;
-      if (railBallFill) railBallFill.setAttribute('fill', pal.css);
-      scrollCue.classList.toggle('is-hidden', p > 0.12);
-      hudEl.classList.toggle('is-hidden', p > 0.84);
-    }
-
-    // ==================== SEAMLESS GARMENT STITCH PATH & REVEAL ====================
-    const garmentsEl = document.getElementById('garments');
-    const stitchSvg = document.getElementById('stitchPath');
-    const seamMaskPath = document.getElementById('seamMaskPath');
-    const seamShadow = document.getElementById('seamShadow');
-    const seamMain = document.getElementById('seamMain');
-    const seamSheen = document.getElementById('seamSheen');
-    const seamHoles = document.getElementById('seamHoles');
-
-    let garmentsTop = 0;
-    let garmentsH = 1000;
-    let seamLen = 0;
-    let railH = 200;
-
-    function buildGarmentSeamPath() {
-      const W = garmentsEl.clientWidth;
-      const H = garmentsEl.scrollHeight;
-      stitchSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-
-      const sw = Math.max(4.5, W * 0.0052);
-      seamMaskPath.setAttribute('stroke-width', (sw * 2.6).toFixed(2));
-      seamShadow.setAttribute('stroke-width', sw.toFixed(2));
-      seamMain.setAttribute('stroke-width', sw.toFixed(2));
-      seamSheen.setAttribute('stroke-width', Math.max(1.5, sw * 0.28).toFixed(2));
-      seamHoles.setAttribute('stroke-width', Math.max(2.2, sw * 0.42).toFixed(2));
-
-      const secRect = garmentsEl.getBoundingClientRect();
-      const photos = [...garmentsEl.querySelectorAll('article.row img.garment-img')];
-      const pts = [[W * 0.5, 0]];
-
-      for (const img of photos) {
-        const r = img.getBoundingClientRect();
-        const slot = img.dataset.embSlot;
-        const sx = slot === 'cap' ? 0.55 : 0.59;
-        const sy = slot === 'cap' ? 0.43 : 0.42;
-        pts.push([r.left - secRect.left + r.width * sx, r.top - secRect.top + r.height * sy]);
-      }
-
-      const cta = document.getElementById('studio-launch');
-      if (cta) {
-        const cr = cta.getBoundingClientRect();
-        pts.push([cr.left - secRect.left + cr.width * 0.18, cr.top - secRect.top + 8]);
-      }
-
-      let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-      for (let i = 1; i < pts.length; i++) {
-        const [x0, y0] = pts[i - 1];
-        const [x, y] = pts[i];
-        const m = (y - y0) * 0.52;
-        d += ` C ${x0.toFixed(1)} ${(y0 + m).toFixed(1)}, ${x.toFixed(1)} ${(y - m).toFixed(1)}, ${x.toFixed(1)} ${y.toFixed(1)}`;
-      }
-
-      seamMaskPath.setAttribute('d', d);
-      seamShadow.setAttribute('d', d);
-      seamMain.setAttribute('d', d);
-      seamSheen.setAttribute('d', d);
-      seamHoles.setAttribute('d', d);
-
-      seamLen = seamMaskPath.getTotalLength();
-      seamMaskPath.style.strokeDasharray = `${seamLen}`;
-      if (reduced) seamMaskPath.style.strokeDashoffset = '0';
-    }
-
-    function layout() {
-      resizeClickCanvas();
-      const w = Math.max(1, stageEl.clientWidth || window.innerWidth);
-      const h = Math.max(1, stageEl.clientHeight || window.innerHeight);
-      if (glReady) {
-        renderer.setSize(w, h, false);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-      }
-      railH = railEl.clientHeight || Math.round(window.innerHeight * 0.30);
-      const gr = garmentsEl.getBoundingClientRect();
-      garmentsTop = gr.top + window.scrollY;
-      garmentsH = Math.max(1, garmentsEl.scrollHeight);
-      buildGarmentSeamPath();
-    }
-
-    function updateOverlays(p) {
-      for (const o of overlays) {
-        const [inFrom, inTo, outFrom, outTo] = o.t;
-        const vis = p >= inFrom - 0.04 && p <= outTo + 0.04;
-        o.el.classList.toggle('is-vis', vis);
-        if (!vis) continue;
-
-        const b = seg(p, outFrom, outTo);
-        const b2 = b * b;
-        const dur = inTo - inFrom;
-
-        for (let n = 0; n < o.lines.length; n++) {
-          const gap = dur * 0.18 * n;
-          const a = easeOutCubic(seg(p, inFrom + gap, inTo + gap));
-          const pct = ((1 - a) - b2) * 112;
-          o.lines[n].style.transform = `translate3d(0, ${pct.toFixed(2)}%, 0)`;
-          o.lines[n].style.opacity = clamp(a * (1 - b2), 0, 1).toFixed(3);
-        }
-
-        if (o.fades.length) {
-          const aBtn = easeOutCubic(seg(p, inFrom + dur * 0.35, inTo + dur * 0.35));
-          const op = clamp(aBtn * (1 - b), 0, 1);
-          for (const f of o.fades) {
-            f.style.opacity = op.toFixed(3);
-            f.style.pointerEvents = op > 0.08 ? 'auto' : 'none';
-          }
-        }
-      }
-    }
-
-    // Silky row entrance observer
-    const rowIO = new IntersectionObserver((entries) => {
-      entries.forEach((en) => {
-        if (en.isIntersecting) {
-          en.target.classList.add('is-shown');
-          rowIO.unobserve(en.target);
-        }
-      });
-    }, { threshold: 0.14 });
-    document.querySelectorAll('article.row').forEach((r) => rowIO.observe(r));
-
-    // ==================== SINGLE BUTTER-SMOOTH 60 FPS RENDER LOOP ====================
-    let pCur = reduced ? 0.92 : 0;
-    let lastTs = 0;
-
-    function tick(ts) {
-      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 1 / 60;
-      lastTs = ts;
-
-      const maxScroll = Math.max(1, topEl.offsetHeight - stageEl.offsetHeight);
-      const goal = clamp(window.scrollY / maxScroll, 0, 1.15);
-
-      if (reduced) {
-        pCur = clamp(goal, 0, 1);
-      } else {
-        // Ultra-smooth damped scroll easing (butter-smooth even on notched mouse wheels!)
-        pCur += (goal - pCur) * (1 - Math.exp(-dt / 0.115));
-        if (Math.abs(goal - pCur) < 0.0001) pCur = goal;
-      }
-
-      const pClamped = clamp(pCur, 0, 1);
-      if (window.scrollY < topEl.offsetHeight + window.innerHeight * 0.25) {
-        update3DScene(pClamped, dt, ts * 0.001);
-        updateOverlays(pClamped);
-      }
-
-      navEl.classList.toggle('is-solid', pCur > 0.96);
-      railMarker.style.transform = `translateY(${(pClamped * railH).toFixed(1)}px) rotate(${(pClamped * 720).toFixed(1)}deg)`;
-      railEl.classList.toggle('is-gone', pCur > 0.98);
-
-      if (!reduced && seamLen > 0) {
-        const seamProg = clamp((window.scrollY + window.innerHeight * 0.86 - garmentsTop) / (garmentsH * 0.84), 0, 1);
-        seamMaskPath.style.strokeDashoffset = (seamLen * (1 - seamProg)).toFixed(1);
-      }
-
-      renderClickStitches(ts);
-      requestAnimationFrame(tick);
-    }
-
-    // Smooth hash navigation
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest('a[href^="#"]');
-      if (!a) return;
-      const hash = a.getAttribute('href');
-      if (!hash || hash === '#') return;
-      const target = document.querySelector(hash);
-      if (!target) return;
-      e.preventDefault();
-      target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: target.matches('article.row') ? 'center' : 'start' });
-      try { history.replaceState(null, '', hash); } catch {}
-    });
-
-    // ==================== ZERO-HALO GARMENT CUTOUT + VIBRANT 6-COLOR STITCHED CREST ====================
-    const EMB_SLOTS = {
-      hoodie:  { x: 0.59, y: 0.43, w: 0.135, rot: -1 },
-      varsity: { x: 0.60, y: 0.40, w: 0.130, rot: -1 },
-      cap:     { x: 0.55, y: 0.42, w: 0.205, rot: -5 },
-    };
-
-    function buildColorfulStitchedCrest() {
-      const c = document.createElement('canvas');
-      c.width = 240; c.height = 240;
-      const g = c.getContext('2d');
-
-      const fillTatami = (clipFn, color, angleDeg) => {
-        g.save();
-        clipFn();
-        g.clip();
-        g.translate(120, 120);
-        g.rotate((angleDeg * Math.PI) / 180);
-        for (let y = -110; y <= 110; y += 4.2) {
-          g.strokeStyle = 'rgba(0,0,0,0.28)';
-          g.lineWidth = 2.8;
-          g.beginPath(); g.moveTo(-110, y + 1.2); g.lineTo(110, y + 1.2); g.stroke();
-          g.strokeStyle = color;
-          g.lineWidth = 2.5;
-          g.setLineDash([12, 2.5]);
-          g.lineDashOffset = (Math.round(y) % 4) * 3.5;
-          g.beginPath(); g.moveTo(-110, y); g.lineTo(110, y); g.stroke();
-          g.strokeStyle = 'rgba(255,255,255,0.25)';
-          g.lineWidth = 0.85;
-          g.beginPath(); g.moveTo(-110, y - 0.8); g.lineTo(110, y - 0.8); g.stroke();
-        }
-        g.restore();
-      };
-
-      // 3-band Cobalt -> Emerald -> Gold tatami matching our 3D centerpiece
-      fillTatami(() => { g.beginPath(); g.arc(120, 120, 82, 0, Math.PI * 2); }, '#1448e8', 32);
-      fillTatami(() => {
-        g.beginPath();
-        g.moveTo(25, 96); g.bezierCurveTo(80, 74, 155, 118, 215, 90);
-        g.lineTo(215, 215); g.lineTo(25, 215); g.closePath();
-      }, '#0d9e6e', -26);
-      fillTatami(() => {
-        g.beginPath();
-        g.moveTo(25, 146); g.bezierCurveTo(85, 124, 155, 166, 215, 138);
-        g.lineTo(215, 215); g.lineTo(25, 215); g.closePath();
-      }, '#f2a814', 40);
-
-      g.save();
-      g.globalCompositeOperation = 'destination-in';
-      g.beginPath(); g.arc(120, 120, 86, 0, Math.PI * 2); g.fill();
-      g.restore();
-
-      // Scarlet & Magenta raised satin ribbons
-      g.save();
-      g.lineCap = 'round';
-      g.shadowColor = 'rgba(0,0,0,0.42)'; g.shadowBlur = 3; g.shadowOffsetY = 2;
-      g.strokeStyle = '#e0142a'; g.lineWidth = 9;
-      g.beginPath(); g.moveTo(36, 98); g.bezierCurveTo(82, 76, 154, 118, 204, 92); g.stroke();
-      g.strokeStyle = '#d9268a'; g.lineWidth = 8.5;
-      g.beginPath(); g.moveTo(36, 146); g.bezierCurveTo(86, 126, 154, 164, 204, 140); g.stroke();
-      g.restore();
-
-      // Velvet-indigo raised satin outer ring
-      for (let i = 0; i < 120; i++) {
-        const a = (i / 120) * Math.PI * 2;
-        const nx = Math.cos(a), ny = Math.sin(a);
-        const x = 120 + nx * 84, y = 120 + ny * 84;
-        g.strokeStyle = 'rgba(0,0,0,0.36)'; g.lineWidth = 2.6;
-        g.beginPath(); g.moveTo(x - nx * 6 + 1, y - ny * 6 + 1.4); g.lineTo(x + nx * 6 + 1, y + ny * 6 + 1.4); g.stroke();
-        g.strokeStyle = '#19152b'; g.lineWidth = 2.2;
-        g.beginPath(); g.moveTo(x - nx * 6, y - ny * 6); g.lineTo(x + nx * 6, y + ny * 6); g.stroke();
-        g.strokeStyle = 'rgba(255,255,255,0.24)'; g.lineWidth = 0.8;
-        g.beginPath(); g.moveTo(x - nx * 3, y - ny * 3); g.lineTo(x + nx * 2, y + ny * 2); g.stroke();
-      }
-      return c;
-    }
-
-    async function loadUserOrSignatureEmbroidery() {
-      let previewUrl = null;
-      try {
-        const saved = JSON.parse(localStorage.getItem('zigzag_active_embroidery') || 'null');
-        if (saved && saved.preview) previewUrl = saved.preview;
-      } catch {}
-
-      if (!previewUrl) {
-        try {
-          const res = await fetch('/api/history');
-          if (res.ok) {
-            const data = await res.json();
-            if (data?.items?.[0]?.files?.preview) previewUrl = data.items[0].files.preview;
-          }
-        } catch {}
-      }
-
-      if (!previewUrl) return buildColorfulStitchedCrest();
-
-      return new Promise((resolve) => {
-        const im = new Image();
-        im.crossOrigin = 'anonymous';
-        im.onload = () => {
-          try {
-            const fw = im.naturalWidth, fh = im.naturalHeight;
-            const ix = Math.floor(fw * 0.065), iy = Math.floor(fh * 0.065);
-            const w = Math.max(16, fw - ix * 2), h = Math.max(16, fh - iy * 2);
-            const c = document.createElement('canvas');
-            c.width = w; c.height = h;
-            const cctx = c.getContext('2d', { willReadFrequently: true });
-            cctx.drawImage(im, ix, iy, w, h, 0, 0, w, h);
-            const id = cctx.getImageData(0, 0, w, h);
-            const d = id.data;
-            for (let i = 0; i < d.length; i += 4) {
-              const r = d[i], g = d[i + 1], b = d[i + 2];
-              const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-              const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-              if (luma > 218 && chroma < 22) d[i + 3] = 0;
-            }
-            cctx.putImageData(id, 0, 0);
-            resolve(c);
-          } catch {
-            resolve(buildColorfulStitchedCrest());
-          }
-        };
-        im.onerror = () => resolve(buildColorfulStitchedCrest());
-        im.src = previewUrl;
-      });
-    }
-
-    async function enhanceGarmentPhotos() {
-      const embCanvas = await loadUserOrSignatureEmbroidery();
-      const imgs = [...document.querySelectorAll('img.garment-img[data-emb-slot]')];
-
-      for (const el of imgs) {
-        const slot = EMB_SLOTS[el.dataset.embSlot];
-        if (!slot) continue;
-        const raw = new Image();
-        raw.crossOrigin = 'anonymous';
-        raw.onload = () => {
-          try {
-            const size = 900;
-            const c = document.createElement('canvas');
-            c.width = size; c.height = size;
-            const g = c.getContext('2d', { willReadFrequently: true });
-            g.drawImage(raw, 0, 0, size, size);
-
-            const id = g.getImageData(0, 0, size, size);
-            const d = id.data;
-            const bgR = d[0], bgG = d[1], bgB = d[2];
-            const visited = new Uint8Array(size * size);
-            const q = [0, size - 1, (size - 1) * size, size * size - 1];
-            for (const idx of q) visited[idx] = 1;
-            let head = 0;
-            while (head < q.length) {
-              const cur = q[head++];
-              const p = cur * 4;
-              const dist = Math.hypot(d[p] - bgR, d[p + 1] - bgG, d[p + 2] - bgB);
-              if (dist < 62) {
-                d[p + 3] = 0;
-                const x = cur % size, y = (cur - x) / size;
-                if (x > 0 && !visited[cur - 1]) { visited[cur - 1] = 1; q.push(cur - 1); }
-                if (x < size - 1 && !visited[cur + 1]) { visited[cur + 1] = 1; q.push(cur + 1); }
-                if (y > 0 && !visited[cur - size]) { visited[cur - size] = 1; q.push(cur - size); }
-                if (y < size - 1 && !visited[cur + size]) { visited[cur + size] = 1; q.push(cur + size); }
-              }
-            }
-
-            for (let pass = 0; pass < 2; pass++) {
-              const aSnap = new Uint8Array(size * size);
-              for (let i = 0; i < size * size; i++) aSnap[i] = d[i * 4 + 3];
-              for (let y = 1; y < size - 1; y++) {
-                for (let x = 1; x < size - 1; x++) {
-                  const idx = y * size + x;
-                  if (aSnap[idx] === 0) continue;
-                  const touchesBg = aSnap[idx - 1] === 0 || aSnap[idx + 1] === 0 || aSnap[idx - size] === 0 || aSnap[idx + size] === 0;
-                  if (!touchesBg) continue;
-                  const p = idx * 4;
-                  const dist = Math.hypot(d[p] - bgR, d[p + 1] - bgG, d[p + 2] - bgB);
-                  if (dist < 120) {
-                    d[p + 3] = pass === 0 ? 0 : Math.round(((dist - 62) / 58) * 180);
-                  } else {
-                    d[p + 3] = 220;
-                  }
-                }
-              }
-            }
-            g.putImageData(id, 0, 0);
-
-            const drawW = size * slot.w;
-            const drawH = drawW * (embCanvas.height / Math.max(1, embCanvas.width));
-            const cx = size * slot.x;
-            const cy = size * slot.y;
-
-            g.save();
-            g.translate(cx, cy);
-            g.rotate((slot.rot * Math.PI) / 180);
-            g.shadowColor = 'rgba(16, 13, 12, 0.44)';
-            g.shadowBlur = 4;
-            g.shadowOffsetX = 1.6;
-            g.shadowOffsetY = 2.4;
-            g.drawImage(embCanvas, -drawW / 2, -drawH / 2, drawW, drawH);
-            g.restore();
-
-            const shade = document.createElement('canvas');
-            shade.width = size; shade.height = size;
-            const sg = shade.getContext('2d');
-            sg.save();
-            sg.translate(cx, cy);
-            sg.rotate((slot.rot * Math.PI) / 180);
-            sg.drawImage(embCanvas, -drawW / 2, -drawH / 2, drawW, drawH);
-            sg.restore();
-            sg.globalCompositeOperation = 'source-in';
-            sg.filter = 'grayscale(100%) contrast(135%) brightness(115%)';
-            sg.drawImage(raw, 0, 0, size, size);
-
-            g.save();
-            g.globalCompositeOperation = 'multiply';
-            g.globalAlpha = 0.34;
-            g.drawImage(shade, 0, 0);
-            g.restore();
-
-            el.src = c.toDataURL('image/png');
-            requestAnimationFrame(buildGarmentSeamPath);
-          } catch {}
-        };
-        raw.src = el.getAttribute('src');
-      }
-    }
-
-    initWebGL();
-    layout();
-    enhanceGarmentPhotos();
-
-    let resizeRaf = 0;
-    window.addEventListener('resize', () => {
-      cancelAnimationFrame(resizeRaf);
-      resizeRaf = requestAnimationFrame(layout);
-    }, { passive: true });
-    window.addEventListener('load', layout);
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(layout);
-    }
-
-    requestAnimationFrame(tick);
-  </script>
+  <!-- Quick Interactive Merchandise Preview Dialog -->
+  <dialog class="ll-modal" id="productModal">
+    <div class="ll-modal-head">
+      <div>
+        <span class="ll-pill caps" id="modalCatBadge">MERCH MOCKUP</span>
+        <h3 id="modalTitle" style="margin-top:8px; font-size:22px;">Product Name</h3>
+      </div>
+      <button type="button" class="ll-icon-btn" id="modalCloseBtn" aria-label="Close product preview">✕</button>
+    </div>
+    <div class="ll-modal-body">
+      <div class="ll-modal-preview">
+        <canvas id="modalPreviewCanvas" width="460" height="460"></canvas>
+      </div>
+      <div>
+        <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em; font-weight:700;">Product Color</div>
+        <div class="ll-swatch-row" id="modalColorRow"></div>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px; line-height:1.5;">
+          Realistic surface-aware embroidery compositing with raised stitch shadow and cloth-fold shading.
+        </p>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <a class="btn-violet" id="modalStudioLink" href="/studio?tab=merch" style="width:100%;">Customize in Studio →</a>
+          <a class="btn-outline" href="/studio" style="width:100%;">Upload Your Own Design</a>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/modules/landing/LandingApp.js"></script>
 </body>
 </html>
