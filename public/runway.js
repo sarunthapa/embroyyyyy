@@ -5,7 +5,6 @@
   const ASSET_BASE = 'https://reel-ref-try-the-look.vercel.app/assets/';
   const SHOP_HOST = 'nike-makknzjs.myshopify.com';
   const BAG_KEY = 'runway-styling-bag-v3';
-  const EMB_CFG_KEY = 'runway-emb-configs-v1';
   const ACTIVE_EMB_KEY = 'zigzag_active_embroidery';
 
   // ==================== 6.3 INLINED CATALOG ====================
@@ -1782,7 +1781,7 @@
 
   customElements.define('runway-section', RunwaySection);
 
-  // ==================== LIVE EMBROIDERY ATTACHMENT & EDITOR ====================
+  // ==================== LIVE PHOTOREALISTIC EMBROIDERY ENGINE & EDITOR ====================
   const EmbroideryStudio = (() => {
     const LOOK_NAMES = [
       '01 · The City Edit',
@@ -1793,13 +1792,22 @@
       '06 · Studio Day',
     ];
 
+    const MODEL_640_URLS = [
+      `${ASSET_BASE}model-1-640.webp`,
+      `${ASSET_BASE}model-5-640.webp`,
+      `${ASSET_BASE}model-4-640.webp`,
+      `${ASSET_BASE}model-6-640.webp`,
+      `${ASSET_BASE}model-3-640.webp`,
+      `${ASSET_BASE}model-2-640.webp`,
+    ];
+
     const DEFAULT_LOOK_CONFIGS = [
-      { x: 54, y: 24.5, scale: 11, rot: -2, yaw: 6, opacity: 96, relief: 75, blend: 'normal' },   // Look 1: charcoal crew knit, arms crossed
-      { x: 54, y: 27, scale: 12, rot: 0, yaw: 4, opacity: 95, relief: 65, blend: 'multiply' },   // Look 2: white oversized tee
-      { x: 53, y: 27, scale: 11.5, rot: 0, yaw: 2, opacity: 96, relief: 75, blend: 'normal' },   // Look 3: olive chunky knit
-      { x: 54, y: 27.5, scale: 11.5, rot: 0, yaw: 5, opacity: 96, relief: 75, blend: 'normal' }, // Look 4: black tee + sunglasses
-      { x: 53.5, y: 27, scale: 11.5, rot: 0, yaw: 3, opacity: 96, relief: 75, blend: 'normal' }, // Look 5: burgundy knit
-      { x: 53.5, y: 27, scale: 12, rot: 0, yaw: 4, opacity: 95, relief: 65, blend: 'multiply' }, // Look 6: light-grey crew sweatshirt
+      { x: 54, y: 24.5, scale: 11.5, rot: -2, yaw: 6, opacity: 98, relief: 85, sheen: 75, density: 70, fold: 82, style: 'tatami' }, // Look 1: charcoal knit
+      { x: 54, y: 27, scale: 12, rot: 0, yaw: 4, opacity: 98, relief: 82, sheen: 72, density: 70, fold: 85, style: 'tatami' },     // Look 2: white oversized tee
+      { x: 53, y: 27, scale: 11.5, rot: 0, yaw: 2, opacity: 98, relief: 88, sheen: 70, density: 68, fold: 85, style: 'tatami' },   // Look 3: olive chunky knit
+      { x: 54, y: 27.5, scale: 11.5, rot: 0, yaw: 5, opacity: 98, relief: 86, sheen: 78, density: 70, fold: 80, style: 'tatami' }, // Look 4: black tee
+      { x: 53.5, y: 27, scale: 11.5, rot: 0, yaw: 3, opacity: 98, relief: 85, sheen: 75, density: 70, fold: 82, style: 'tatami' }, // Look 5: burgundy knit
+      { x: 53.5, y: 27, scale: 12, rot: 0, yaw: 4, opacity: 98, relief: 84, sheen: 72, density: 70, fold: 85, style: 'tatami' },   // Look 6: light-grey sweatshirt
     ];
 
     const PRESETS = {
@@ -1810,19 +1818,30 @@
       'pocket': { x: 55.5, y: 31, scale: 8, rot: 0, yaw: 6 },
     };
 
+    const CFG_STORAGE_KEY = 'runway-emb-configs-v2';
+
     let runway = null;
     let rawSourceUrl = null;
-    let processedDataUrl = null;
+    let rawImgObj = null;
+    let cleanArtworkCanvas = null;
+    let previewThumbUrl = null;
     let designName = '';
     let designMeta = '';
     let stripBg = true;
+    let stripInner = true;
     let visible = true;
     let dragMode = false;
     let configs = loadConfigs();
 
+    // Caches
+    const modelBufferCache = new Array(6).fill(null); // { w, h, data }
+    const stitchedCache = new Map(); // key -> canvas
+    const lookBakedUrls = new Array(6).fill(null);
+    const bakeTimers = new Array(6).fill(0);
+
     function loadConfigs() {
       try {
-        const saved = JSON.parse(localStorage.getItem(EMB_CFG_KEY) || 'null');
+        const saved = JSON.parse(localStorage.getItem(CFG_STORAGE_KEY) || 'null');
         if (Array.isArray(saved) && saved.length === 6) {
           return saved.map((c, i) => ({ ...DEFAULT_LOOK_CONFIGS[i], ...c }));
         }
@@ -1832,16 +1851,45 @@
 
     function saveConfigs() {
       try {
-        localStorage.setItem(EMB_CFG_KEY, JSON.stringify(configs));
+        localStorage.setItem(CFG_STORAGE_KEY, JSON.stringify(configs));
       } catch {}
     }
 
-    // Pure embroidery extraction (strips ZigZag dashed hoop + neutral cloth backdrop, preserves 100% original artwork)
-    function extractPureEmbroidery(img, doStrip) {
+    // Deterministic fast 2D noise hash for twisted rayon thread fiber grain
+    function hash2(x, y) {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    // Preload model WebPs (ACAO: *) into pixel buffers so embroidery inherits real shirt folds & silhouette clipping
+    function preloadModelBuffers() {
+      MODEL_640_URLS.forEach((url, idx) => {
+        const im = new Image();
+        im.crossOrigin = 'anonymous';
+        im.onload = () => {
+          try {
+            const c = document.createElement('canvas');
+            c.width = im.naturalWidth || 640;
+            c.height = im.naturalHeight || 1138;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(im, 0, 0, c.width, c.height);
+            const imgData = ctx.getImageData(0, 0, c.width, c.height);
+            modelBufferCache[idx] = { w: c.width, h: c.height, data: imgData.data };
+            if (cleanArtworkCanvas) {
+              bakeAndApplyLook(idx);
+            }
+          } catch {}
+        };
+        im.src = url;
+      });
+    }
+
+    // 1. Extract pure stitched motifs (strips ZigZag dashed hoop, neutral cloth box, faint jump lines, white fringe)
+    function extractPureArtworkCanvas(img, doStripOuter, doStripInner) {
       const fullW = img.naturalWidth || img.width;
       const fullH = img.naturalHeight || img.height;
-      const insetX = doStrip ? Math.floor(fullW * 0.065) : 0;
-      const insetY = doStrip ? Math.floor(fullH * 0.065) : 0;
+      const insetX = doStripOuter ? Math.floor(fullW * 0.065) : 0;
+      const insetY = doStripOuter ? Math.floor(fullH * 0.065) : 0;
       const w = Math.max(16, fullW - insetX * 2);
       const h = Math.max(16, fullH - insetY * 2);
 
@@ -1851,54 +1899,104 @@
       const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, insetX, insetY, w, h, 0, 0, w, h);
 
-      if (!doStrip) return c.toDataURL('image/png');
-
       const imgData = ctx.getImageData(0, 0, w, h);
       const d = imgData.data;
-      const visited = new Uint8Array(w * h);
-      const q = [];
-      for (let x = 0; x < w; x++) {
-        visited[x] = 1; q.push(x);
-        visited[(h - 1) * w + x] = 1; q.push((h - 1) * w + x);
-      }
-      for (let y = 1; y < h - 1; y++) {
-        visited[y * w] = 1; q.push(y * w);
-        visited[y * w + (w - 1)] = 1; q.push(y * w + (w - 1));
-      }
 
-      const isNeutral = (p) => {
-        if (d[p + 3] < 24) return true;
-        const r = d[p], g = d[p + 1], b = d[p + 2];
-        const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-        return luma > 218 && (max - min) < 26;
-      };
-
-      let head = 0;
-      while (head < q.length) {
-        const cur = q[head++];
-        const p = cur * 4;
-        if (isNeutral(p)) {
-          d[p + 3] = 0;
-          const x = cur % w, y = (cur - x) / w;
-          if (x > 0 && !visited[cur - 1]) { visited[cur - 1] = 1; q.push(cur - 1); }
-          if (x < w - 1 && !visited[cur + 1]) { visited[cur + 1] = 1; q.push(cur + 1); }
-          if (y > 0 && !visited[cur - w]) { visited[cur - w] = 1; q.push(cur - w); }
-          if (y < h - 1 && !visited[cur + w]) { visited[cur + w] = 1; q.push(cur + w); }
+      if (doStripOuter) {
+        const visited = new Uint8Array(w * h);
+        const q = [];
+        for (let x = 0; x < w; x++) {
+          visited[x] = 1; q.push(x);
+          visited[(h - 1) * w + x] = 1; q.push((h - 1) * w + x);
         }
-      }
+        for (let y = 1; y < h - 1; y++) {
+          visited[y * w] = 1; q.push(y * w);
+          visited[y * w + (w - 1)] = 1; q.push(y * w + (w - 1));
+        }
 
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] > 0) {
-          const r = d[i], g = d[i + 1], b = d[i + 2];
+        const isOuterCloth = (p) => {
+          if (d[p + 3] < 24) return true;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
           const max = Math.max(r, g, b), min = Math.min(r, g, b);
           const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-          if (luma > 234 && (max - min) < 16) d[i + 3] = Math.round(d[i + 3] * 0.12);
+          return luma > 206 && (max - min) < 28;
+        };
+
+        let head = 0;
+        while (head < q.length) {
+          const cur = q[head++];
+          const p = cur * 4;
+          if (isOuterCloth(p)) {
+            d[p + 3] = 0;
+            const x = cur % w, y = (cur - x) / w;
+            if (x > 0 && !visited[cur - 1]) { visited[cur - 1] = 1; q.push(cur - 1); }
+            if (x < w - 1 && !visited[cur + 1]) { visited[cur + 1] = 1; q.push(cur + 1); }
+            if (y > 0 && !visited[cur - w]) { visited[cur - w] = 1; q.push(cur - w); }
+            if (y < h - 1 && !visited[cur + w]) { visited[cur + w] = 1; q.push(cur + w); }
+          }
         }
       }
+
+      if (doStripInner) {
+        // Remove interior un-stitched white/off-white cloth square & faint grey ZigZag jump-thread dashes
+        for (let i = 0; i < w * h; i++) {
+          const p = i * 4;
+          if (d[p + 3] < 24) continue;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          const chroma = max - min;
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (luma > 226 && chroma < 18) {
+            d[p + 3] = 0;
+          }
+        }
+        // Clean thin 1px isolated pale grey jump-stitch lines left floating over stripped cloth
+        const alphaCopy = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) alphaCopy[i] = d[i * 4 + 3];
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const p = idx * 4;
+            if (alphaCopy[idx] < 24) continue;
+            const r = d[p], g = d[p + 1], b = d[p + 2];
+            const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (luma > 135 && chroma < 18) {
+              let solidN = 0;
+              if (alphaCopy[idx - 1] > 120) solidN++;
+              if (alphaCopy[idx + 1] > 120) solidN++;
+              if (alphaCopy[idx - w] > 120) solidN++;
+              if (alphaCopy[idx + w] > 120) solidN++;
+              if (solidN <= 2) d[p + 3] = 0;
+            }
+          }
+        }
+      }
+
+      // Anti-fringe edge decontamination so dark sweaters never show pale white pixel halos
+      if (doStripOuter || doStripInner) {
+        const aSnap = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) aSnap[i] = d[i * 4 + 3];
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const p = idx * 4;
+            if (aSnap[idx] === 0) continue;
+            const hasTrans = aSnap[idx - 1] < 24 || aSnap[idx + 1] < 24 || aSnap[idx - w] < 24 || aSnap[idx + w] < 24;
+            if (!hasTrans) continue;
+            const r = d[p], g = d[p + 1], b = d[p + 2];
+            const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (luma > 205 && chroma < 24) {
+              d[p + 3] = 0;
+            }
+          }
+        }
+      }
+
       ctx.putImageData(imgData, 0, 0);
 
-      // Trim to tight visible bounds
+      // Trim tightly to visible stitched bounds
       let minX = w, minY = h, maxX = 0, maxY = 0;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
@@ -1910,30 +2008,480 @@
           }
         }
       }
-      if (maxX <= minX || maxY <= minY) return c.toDataURL('image/png');
+      if (maxX <= minX || maxY <= minY) return c;
 
-      const pad = 6;
-      const sx = Math.max(0, minX - pad);
-      const sy = Math.max(0, minY - pad);
-      const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
-      const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
+      const sw = maxX - minX + 1;
+      const sh = maxY - minY + 1;
+
+      // Normalize working synthesis resolution (~380px max side) so stitch pitch stays crisp & tactile on clothing
+      const maxDim = 360;
+      const scale = Math.min(1, maxDim / Math.max(sw, sh));
+      const tw = Math.max(48, Math.round(sw * scale));
+      const th = Math.max(48, Math.round(sh * scale));
+      const pad = 16; // room for 3D cast shadow, pucker & merrowed patch border
+
       const out = document.createElement('canvas');
-      out.width = sw;
-      out.height = sh;
-      out.getContext('2d').drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+      out.width = tw + pad * 2;
+      out.height = th + pad * 2;
+      const octx = out.getContext('2d', { willReadFrequently: true });
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(c, minX, minY, sw, sh, pad, pad, tw, th);
+      return out;
+    }
+
+    // 2. Physical 3D Machine-Embroidery Thread Synthesis Engine
+    // Synthesizes directional tatami rows, perpendicular satin contour borders, needle-hole dimples,
+    // 3D normal-mapped studio key lighting, glossy rayon thread sheen, and stitched yarn edge texture.
+    function getSynthesizedEmbroideryCanvas(cfg) {
+      if (!cleanArtworkCanvas) return null;
+      const key = `${cfg.style}|${cfg.relief}|${cfg.sheen}|${cfg.density}`;
+      if (stitchedCache.has(key)) return stitchedCache.get(key);
+
+      const W = cleanArtworkCanvas.width;
+      const H = cleanArtworkCanvas.height;
+      const srcCtx = cleanArtworkCanvas.getContext('2d', { willReadFrequently: true });
+      const rawData = srcCtx.getImageData(0, 0, W, H).data;
+
+      const style = cfg.style || 'tatami';
+      const reliefAmt = (cfg.relief ?? 85) / 100;
+      const sheenAmt = (cfg.sheen ?? 75) / 100;
+      const densityAmt = (cfg.density ?? 70) / 100;
+
+      // Copy RGB+Alpha into working buffer (for patch style, build woven backing + merrowed border first)
+      const rgb = new Uint8ClampedArray(rawData);
+      const isBorder = new Uint8Array(W * H);
+
+      // Compute signed distance to transparent boundary (2-pass Chamfer distance)
+      const distEdge = new Float32Array(W * H);
+      const INF = 9999;
+      for (let i = 0; i < W * H; i++) {
+        distEdge[i] = rgb[i * 4 + 3] > 40 ? INF : 0;
+      }
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x;
+          if (distEdge[i] === 0) continue;
+          let m = distEdge[i];
+          const a = distEdge[i - 1] + 1;
+          const b = distEdge[i - W] + 1;
+          const c = distEdge[i - W - 1] + 1.414;
+          const e = distEdge[i - W + 1] + 1.414;
+          if (a < m) m = a;
+          if (b < m) m = b;
+          if (c < m) m = c;
+          if (e < m) m = e;
+          distEdge[i] = m;
+        }
+      }
+      for (let y = H - 2; y >= 1; y--) {
+        for (let x = W - 2; x >= 1; x--) {
+          const i = y * W + x;
+          if (distEdge[i] === 0) continue;
+          let m = distEdge[i];
+          const a = distEdge[i + 1] + 1;
+          const b = distEdge[i + W] + 1;
+          const c = distEdge[i + W + 1] + 1.414;
+          const e = distEdge[i + W - 1] + 1.414;
+          if (a < m) m = a;
+          if (b < m) m = b;
+          if (c < m) m = c;
+          if (e < m) m = e;
+          distEdge[i] = m;
+        }
+      }
+
+      // If Merrowed Patch Badge style: expand silhouette by 11px for twill backing + thick stitched merrow border
+      if (style === 'patch') {
+        // Compute outside distance from motif
+        const outDist = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) outDist[i] = rgb[i * 4 + 3] > 40 ? 0 : INF;
+        for (let y = 1; y < H - 1; y++) {
+          for (let x = 1; x < W - 1; x++) {
+            const i = y * W + x;
+            if (outDist[i] === 0) continue;
+            let m = outDist[i];
+            const a = outDist[i - 1] + 1;
+            const b = outDist[i - W] + 1;
+            const c = outDist[i - W - 1] + 1.414;
+            const e = outDist[i - W + 1] + 1.414;
+            if (a < m) m = a;
+            if (b < m) m = b;
+            if (c < m) m = c;
+            if (e < m) m = e;
+            outDist[i] = m;
+          }
+        }
+        for (let y = H - 2; y >= 1; y--) {
+          for (let x = W - 2; x >= 1; x--) {
+            const i = y * W + x;
+            if (outDist[i] === 0) continue;
+            let m = outDist[i];
+            const a = outDist[i + 1] + 1;
+            const b = outDist[i + W] + 1;
+            const c = outDist[i + W + 1] + 1.414;
+            const e = outDist[i + W - 1] + 1.414;
+            if (a < m) m = a;
+            if (b < m) m = b;
+            if (c < m) m = c;
+            if (e < m) m = e;
+            outDist[i] = m;
+          }
+        }
+        for (let i = 0; i < W * H; i++) {
+          const od = outDist[i];
+          if (od > 0 && od <= 11.5) {
+            const p = i * 4;
+            if (od >= 5.5) {
+              // Thick raised merrowed overlock border (warm off-white/charcoal thread)
+              isBorder[i] = 1;
+              rgb[p] = 28; rgb[p + 1] = 28; rgb[p + 2] = 32; rgb[p + 3] = 255;
+              distEdge[i] = Math.max(0.5, 11.5 - od);
+            } else {
+              // Subtle woven twill patch cloth backing
+              rgb[p] = 240; rgb[p + 1] = 237; rgb[p + 2] = 230; rgb[p + 3] = 255;
+              distEdge[i] = 11.5 - od;
+            }
+          }
+        }
+      }
+
+      // Compute smooth alpha gradient for perpendicular satin edge direction
+      const gradX = new Float32Array(W * H);
+      const gradY = new Float32Array(W * H);
+      for (let y = 2; y < H - 2; y++) {
+        for (let x = 2; x < W - 2; x++) {
+          const i = y * W + x;
+          if (rgb[i * 4 + 3] < 20) continue;
+          const dx = (distEdge[i + 1] - distEdge[i - 1]) + 0.5 * (distEdge[i + 2] - distEdge[i - 2]);
+          const dy = (distEdge[i + W] - distEdge[i - W]) + 0.5 * (distEdge[i + 2 * W] - distEdge[i - 2 * W]);
+          gradX[i] = dx;
+          gradY[i] = dy;
+        }
+      }
+
+      // Detect internal color-to-color boundaries so adjacent thread colors have realistic raised separation
+      const colorSeam = new Float32Array(W * H);
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x;
+          const p = i * 4;
+          if (rgb[p + 3] < 40) continue;
+          const r = rgb[p], g = rgb[p + 1], b = rgb[p + 2];
+          let maxDiff = 0;
+          const neighbors = [i - 1, i + 1, i - W, i + W];
+          for (const ni of neighbors) {
+            const np = ni * 4;
+            if (rgb[np + 3] < 40) continue;
+            const diff = Math.abs(r - rgb[np]) + Math.abs(g - rgb[np + 1]) + Math.abs(b - rgb[np + 2]);
+            if (diff > maxDiff) maxDiff = diff;
+          }
+          colorSeam[i] = clamp((maxDiff - 55) / 140, 0, 1);
+        }
+      }
+
+      // Physical stitch pitch calibrated to look unmistakably stitched at garment chest scale AND macro zoom
+      const basePitch = style === 'vintage' ? 4.6 : (style === 'puff3d' ? 4.1 : 3.7);
+      const rowPitch = basePitch * (1.28 - densityAmt * 0.48); // ~2.9px to ~4.8px per parallel thread ridge
+      const runLength = rowPitch * (style === 'vintage' ? 2.4 : 4.2); // needle-to-needle stitch length
+      const puffBoost = style === 'puff3d' ? 1.55 : (style === 'patch' ? 1.25 : (style === 'vintage' ? 0.92 : 1.15));
+
+      const heightField = new Float32Array(W * H);
+      const crownField = new Float32Array(W * H);
+      const outAlpha = new Uint8ClampedArray(W * H);
+
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          const p = i * 4;
+          const a = rgb[p + 3] / 255;
+          if (a < 0.08) continue;
+
+          const r = rgb[p], g = rgb[p + 1], b = rgb[p + 2];
+          const de = distEdge[i];
+
+          // Deterministic color-bucket stitch direction (authentic multi-angle embroidery digitizing!)
+          const bucket = ((Math.round(r / 34) * 7 + Math.round(g / 34) * 13 + Math.round(b / 34) * 23) % 6);
+          let angle = (bucket * 30 + 22) * (Math.PI / 180);
+
+          // Satin border contour direction near shape edge or merrow border (stitches sew perpendicular to edge!)
+          const nearEdge = isBorder[i] ? 1.0 : clamp(1 - (de - 1.0) / 5.5, 0, 1);
+          if (nearEdge > 0.05) {
+            const gx = gradX[i], gy = gradY[i];
+            if (gx * gx + gy * gy > 0.01) {
+              const edgeAngle = Math.atan2(gy, gx) + Math.PI * 0.5;
+              // Blend toward perpendicular contour satin stitches along outer edge
+              if (nearEdge > 0.45 || isBorder[i]) angle = edgeAngle;
+            }
+          }
+
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+          const u = x * cosA + y * sinA;  // across parallel threads
+          const v = -x * sinA + y * cosA; // along thread length
+
+          // Slight organic meander along thread course so it feels sewn, not machine-sterile
+          const wander = Math.sin(v * 0.14 + bucket * 1.7) * 0.35;
+          const uPos = (u + wander) / rowPitch;
+          const rowIdx = Math.floor(uPos);
+          const fracU = uPos - rowIdx; // 0..1 across one cylindrical thread
+
+          // Cylindrical yarn cross-section: rounded crown at 0.5, deep valley at 0 and 1
+          const threadArch = Math.pow(Math.sin(fracU * Math.PI), style === 'puff3d' ? 0.55 : 0.72);
+
+          // Tatami brick stagger needle-penetration dimples (every row shifts 1/4 stitch length)
+          const staggerOffset = ((rowIdx % 4) + 4) % 4 * 0.25;
+          const vPos = v / runLength + staggerOffset;
+          const fracV = vPos - Math.floor(vPos);
+
+          let needleProfile;
+          if (style === 'vintage') {
+            // Interlocking chain-stitch loop bump
+            const loop = Math.sin(fracV * Math.PI);
+            needleProfile = 0.55 + 0.45 * Math.pow(Math.max(0, loop), 0.7);
+          } else if (nearEdge > 0.5 || isBorder[i]) {
+            // Unbroken glossy satin stitch along border (no mid-span needle punctures!)
+            needleProfile = 0.94 + 0.06 * Math.sin(fracV * Math.PI);
+          } else {
+            // Classic commercial tatami needle-entry dimple at stitch endpoints
+            const dimple = Math.pow(Math.abs(Math.cos(fracV * Math.PI)), 7);
+            needleProfile = 1.0 - 0.36 * dimple;
+          }
+
+          // Macro raised loft dome (bevels smoothly up from fabric at outer edge + dips at color seams)
+          const edgeBevel = clamp(de / (style === 'puff3d' ? 7.5 : 4.8), 0, 1);
+          const dome = Math.pow(edgeBevel, 0.58) * (1.0 - colorSeam[i] * 0.28);
+
+          // Fine twisted 40wt rayon fiber micro-grain + subtle per-row yarn twist sheen variation
+          const rowTwist = (hash2(rowIdx * 1.37, bucket + 3.1) - 0.5) * 0.12;
+          const fiberNoise = (hash2(Math.floor(u * 2.1), Math.floor(v * 0.7)) - 0.5) * 0.13 + rowTwist;
+
+          // Subtle organic yarn-end serration on outermost 1.8px silhouette (kills flat PNG vector-cutout look!)
+          let edgeAlpha = a;
+          if (de < 2.2 && !isBorder[i]) {
+            const yarnTip = 0.72 + 0.36 * threadArch;
+            edgeAlpha = clamp(a * yarnTip * clamp(de / 1.15, 0.35, 1), 0, 1);
+          }
+
+          const hVal = clamp((0.28 * dome + 0.58 * dome * threadArch * needleProfile + 0.14 * threadArch + fiberNoise) * puffBoost, 0, 1.65);
+          heightField[i] = hVal;
+          crownField[i] = clamp(threadArch * needleProfile * (0.45 + 0.55 * dome), 0, 1);
+          outAlpha[i] = Math.round(edgeAlpha * 255);
+        }
+      }
+
+      // 3. Render raised stitches with Sobel Normal-Mapped Studio Key-Light + Rayon Specular Sheen
+      const stitchCanvas = document.createElement('canvas');
+      stitchCanvas.width = W;
+      stitchCanvas.height = H;
+      const stCtx = stitchCanvas.getContext('2d', { willReadFrequently: true });
+      const stImg = stCtx.createImageData(W, H);
+      const sd = stImg.data;
+
+      // Studio overhead-front-left lighting matching the Runway photography
+      const Lx = -0.44, Ly = -0.60, Lz = 0.67;
+      // Half-vector H = normalize(L + (0,0,1))
+      const Hlen = Math.hypot(Lx, Ly, Lz + 1);
+      const Hx = Lx / Hlen, Hy = Ly / Hlen, Hz = (Lz + 1) / Hlen;
+
+      const normalGain = (3.4 + reliefAmt * 4.8) * (style === 'puff3d' ? 1.35 : 1.0);
+      const specPower = style === 'puff3d' ? 11 : (style === 'vintage' ? 28 : 16);
+      const specGain = sheenAmt * (style === 'vintage' ? 0.32 : (style === 'puff3d' ? 0.62 : 0.48));
+
+      const sampleH = (x, y) => heightField[clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)];
+
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          const aByte = outAlpha[i];
+          if (aByte < 8) continue;
+
+          const p = i * 4;
+          const r0 = rgb[p], g0 = rgb[p + 1], b0 = rgb[p + 2];
+
+          // Sobel normal
+          const dhx = (sampleH(x + 1, y) - sampleH(x - 1, y)) * normalGain;
+          const dhy = (sampleH(x, y + 1) - sampleH(x, y - 1)) * normalGain;
+          const nLen = Math.hypot(dhx, dhy, 1.0);
+          const nx = -dhx / nLen;
+          const ny = -dhy / nLen;
+          const nz = 1.0 / nLen;
+
+          const ndotl = clamp(nx * Lx + ny * Ly + nz * Lz, 0, 1);
+          const ndoth = clamp(nx * Hx + ny * Hy + nz * Hz, 0, 1);
+
+          // Thread-groove ambient occlusion + directional light
+          const crown = crownField[i];
+          const valleyAO = 0.68 + 0.34 * crown;
+          const edgeRim = clamp(0.72 + 0.28 * (distEdge[i] / 3.2), 0.72, 1.0);
+          const shade = (0.56 + 0.64 * ndotl) * valleyAO * edgeRim;
+
+          // Deepen saturation slightly inside thread grooves so shadows stay rich colored yarn
+          const avgC = (r0 + g0 + b0) / 3;
+          const satBoost = 1 + (1 - crown) * 0.18;
+          let r = (avgC + (r0 - avgC) * satBoost) * shade;
+          let g = (avgC + (g0 - avgC) * satBoost) * shade;
+          let b = (avgC + (b0 - avgC) * satBoost) * shade;
+
+          // Anisotropic silky rayon specular highlight on raised thread ridges
+          const spec = Math.pow(ndoth, specPower) * specGain * (0.35 + 0.65 * crown);
+          const hl = spec * 255;
+          r += hl * 1.00;
+          g += hl * 0.99;
+          b += hl * 0.96;
+
+          sd[p] = clamp(Math.round(r), 0, 255);
+          sd[p + 1] = clamp(Math.round(g), 0, 255);
+          sd[p + 2] = clamp(Math.round(b), 0, 255);
+          sd[p + 3] = aByte;
+        }
+      }
+      stCtx.putImageData(stImg, 0, 0);
+
+      // 4. Composite physical needle-pull fabric pucker & directional cast shadow beneath the raised threads
+      const finalCanvas = document.createElement('canvas');
+      finalCanvas.width = W;
+      finalCanvas.height = H;
+      const fctx = finalCanvas.getContext('2d', { willReadFrequently: true });
+
+      const shadowPower = reliefAmt * (style === 'puff3d' ? 1.35 : (style === 'patch' ? 1.25 : 1.0));
+      if (shadowPower > 0.05) {
+        // Subtle tight needle-hole indentation shadow around full perimeter
+        fctx.save();
+        fctx.shadowColor = `rgba(0, 0, 0, ${clamp(0.46 * shadowPower, 0, 0.72).toFixed(2)})`;
+        fctx.shadowBlur = 2.6 * shadowPower;
+        fctx.shadowOffsetX = 0;
+        fctx.shadowOffsetY = 0.8 * shadowPower;
+        fctx.drawImage(stitchCanvas, 0, 0);
+        fctx.restore();
+
+        // Directional overhead-left studio cast shadow on bottom-right of raised stitches
+        fctx.save();
+        fctx.shadowColor = `rgba(0, 0, 0, ${clamp(0.52 * shadowPower, 0, 0.78).toFixed(2)})`;
+        fctx.shadowBlur = 4.2 * shadowPower;
+        fctx.shadowOffsetX = 2.2 * shadowPower;
+        fctx.shadowOffsetY = 3.2 * shadowPower;
+        fctx.drawImage(stitchCanvas, 0, 0);
+        fctx.restore();
+      }
+      // Crisp raised thread foreground
+      fctx.drawImage(stitchCanvas, 0, 0);
+
+      if (stitchedCache.size > 16) stitchedCache.clear();
+      stitchedCache.set(key, finalCanvas);
+      return finalCanvas;
+    }
+
+    // 3. Real Garment Fabric Integration (Wrinkle Displacement + Mean-Normalized Cloth Fold Lighting + Garment Clipping)
+    function bakeEmbroideryOntoModelPatch(stitchedCanvas, lookIdx, cfg) {
+      const mBuf = modelBufferCache[lookIdx];
+      const foldStrength = (cfg.fold ?? 80) / 100;
+      if (!mBuf || foldStrength <= 0.02) {
+        return stitchedCanvas.toDataURL('image/png');
+      }
+
+      const W = stitchedCanvas.width;
+      const H = stitchedCanvas.height;
+      const mw = mBuf.w;
+      const mh = mBuf.h;
+      const md = mBuf.data;
+
+      // Map embroidery box onto the 640x1138 model coordinate space
+      const cxM = (cfg.x / 100) * mw;
+      const cyM = (cfg.y / 100) * mh;
+      const boxWm = (cfg.scale / 100) * mw;
+      const boxHm = boxWm * (H / Math.max(1, W));
+      const rotRad = (cfg.rot * Math.PI) / 180;
+      const cosR = Math.cos(rotRad);
+      const sinR = Math.sin(rotRad);
+      const yawScale = Math.max(0.25, Math.cos((cfg.yaw * Math.PI) / 180));
+
+      // Sample underlying garment luminance & garment alpha at every pixel of the stitched canvas
+      const clothLuma = new Float32Array(W * H);
+      const clothAlpha = new Float32Array(W * H);
+      let lumaSum = 0;
+      let lumaCount = 0;
+
+      const sCtx = stitchedCanvas.getContext('2d', { willReadFrequently: true });
+      const srcData = sCtx.getImageData(0, 0, W, H).data;
+
+      for (let y = 0; y < H; y++) {
+        const ny = (y / H - 0.5) * boxHm;
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          const nx = (x / W - 0.5) * boxWm * yawScale;
+          const mx = Math.round(cxM + nx * cosR - ny * sinR);
+          const my = Math.round(cyM + nx * sinR + ny * cosR);
+
+          if (mx < 0 || mx >= mw || my < 0 || my >= mh) {
+            clothLuma[i] = 0.5;
+            clothAlpha[i] = 0;
+            continue;
+          }
+          const mp = (my * mw + mx) * 4;
+          const ca = md[mp + 3] / 255;
+          const lum = (0.299 * md[mp] + 0.587 * md[mp + 1] + 0.114 * md[mp + 2]) / 255;
+          clothLuma[i] = lum;
+          clothAlpha[i] = ca;
+          if (srcData[i * 4 + 3] > 60 && ca > 0.5) {
+            lumaSum += lum;
+            lumaCount++;
+          }
+        }
+      }
+
+      const meanClothLuma = lumaCount > 10 ? Math.max(0.055, lumaSum / lumaCount) : 0.5;
+
+      // Render fold-displaced + mean-normalized cloth-shaded output
+      const out = document.createElement('canvas');
+      out.width = W;
+      out.height = H;
+      const octx = out.getContext('2d');
+      const oImg = octx.createImageData(W, H);
+      const od = oImg.data;
+
+      const warpScale = foldStrength * 3.4;
+
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          const ca = clothAlpha[i];
+          if (ca < 0.04) continue; // automatically clips cleanly to the garment silhouette!
+
+          // Cloth fold gradient for subtle physical fabric wrinkle warp
+          const xL = Math.max(0, x - 3), xR = Math.min(W - 1, x + 3);
+          const yU = Math.max(0, y - 3), yD = Math.min(H - 1, y + 3);
+          const gx = (clothLuma[y * W + xR] - clothLuma[y * W + xL]) / Math.max(0.12, meanClothLuma);
+          const gy = (clothLuma[yD * W + x] - clothLuma[yU * W + x]) / Math.max(0.12, meanClothLuma);
+
+          const sx = clamp(Math.round(x - gx * warpScale), 0, W - 1);
+          const sy = clamp(Math.round(y - gy * warpScale), 0, H - 1);
+          const sp = (sy * W + sx) * 4;
+          const sa = srcData[sp + 3];
+          if (sa < 4) continue;
+
+          // Mean-normalized garment fold lighting: preserves bright yellow/red/cyan thread colors on dark clothes
+          // while faithfully transferring real shirt crease shadows, chest curvature & knit ribs across the stitches!
+          const relFold = clamp(clothLuma[i] / meanClothLuma, 0.52, 1.38);
+          const lightMod = 1 + (relFold - 1) * foldStrength * 0.90;
+
+          const p = i * 4;
+          od[p] = clamp(Math.round(srcData[sp] * lightMod), 0, 255);
+          od[p + 1] = clamp(Math.round(srcData[sp + 1] * lightMod), 0, 255);
+          od[p + 2] = clamp(Math.round(srcData[sp + 2] * lightMod), 0, 255);
+          od[p + 3] = Math.round(sa * clamp(ca * 1.15, 0, 1));
+        }
+      }
+
+      octx.putImageData(oImg, 0, 0);
       return out.toDataURL('image/png');
     }
 
-    function applyConfigToLook(lookIdx) {
+    function applyTransformOnly(lookIdx) {
       if (!runway) return;
       const cfg = configs[lookIdx];
       const nodes = runway.querySelectorAll(`.rw__emb[data-emb-look="${lookIdx}"]`);
-      const relief = cfg.relief / 100;
-      const shadowA = (0.48 * relief).toFixed(2);
-      const shadowY = (1.5 * relief).toFixed(2);
-      const filter = relief > 0.02
-        ? `drop-shadow(0.4px ${shadowY}px ${(1.2 * relief).toFixed(2)}px rgba(0,0,0,${shadowA})) contrast(${(1 + 0.08 * relief).toFixed(2)}) saturate(${(1 + 0.07 * relief).toFixed(2)})`
-        : 'none';
+      const url = lookBakedUrls[lookIdx];
 
       nodes.forEach((el) => {
         el.style.left = `${cfg.x}%`;
@@ -1941,22 +2489,59 @@
         el.style.width = `${cfg.scale}%`;
         el.style.transform = `translate(-50%, -50%) perspective(420px) rotateY(${cfg.yaw}deg) rotate(${cfg.rot}deg)`;
         el.style.setProperty('--emb-opacity', (cfg.opacity / 100).toFixed(2));
-        el.style.mixBlendMode = cfg.blend || 'normal';
-        el.style.filter = filter;
-        el.classList.toggle('has-design', Boolean(processedDataUrl));
+        el.style.mixBlendMode = 'normal';
+        el.style.filter = 'none';
+        el.classList.toggle('has-design', Boolean(url));
         const img = el.querySelector('.rw__emb-img');
-        if (img && processedDataUrl && img.src !== processedDataUrl) {
-          img.src = processedDataUrl;
+        if (img && url && img.src !== url) {
+          img.src = url;
         }
       });
     }
 
-    function applyAllLooks() {
-      for (let i = 0; i < 6; i++) applyConfigToLook(i);
-      if (runway) runway.classList.toggle('rw--emb-hidden', !visible);
+    function bakeAndApplyLook(lookIdx) {
+      if (!cleanArtworkCanvas) return;
+      const cfg = configs[lookIdx];
+      const stitched = getSynthesizedEmbroideryCanvas(cfg);
+      if (!stitched) return;
+      lookBakedUrls[lookIdx] = bakeEmbroideryOntoModelPatch(stitched, lookIdx, cfg);
+      applyTransformOnly(lookIdx);
+      if (runway && lookIdx === runway.index) {
+        previewThumbUrl = stitched.toDataURL('image/png');
+        updateDesignUI();
+      }
     }
 
-    function loadEmbroideryUrl(url, name = 'Embroidery Design', meta = 'Attached to 6 Runway looks') {
+    function scheduleBakeLook(lookIdx, delay = 85) {
+      applyTransformOnly(lookIdx);
+      clearTimeout(bakeTimers[lookIdx]);
+      bakeTimers[lookIdx] = setTimeout(() => bakeAndApplyLook(lookIdx), delay);
+    }
+
+    function applyAllLooks(rebake = true) {
+      if (runway) runway.classList.toggle('rw--emb-hidden', !visible);
+      for (let i = 0; i < 6; i++) {
+        if (rebake && cleanArtworkCanvas) bakeAndApplyLook(i);
+        else applyTransformOnly(i);
+      }
+    }
+
+    function rebuildFromRawImage() {
+      if (!rawImgObj) return;
+      stitchedCache.clear();
+      try {
+        cleanArtworkCanvas = extractPureArtworkCanvas(rawImgObj, stripBg, stripInner);
+        const thumbCanvas = getSynthesizedEmbroideryCanvas(configs[runway ? runway.index : 0]);
+        previewThumbUrl = (thumbCanvas || cleanArtworkCanvas).toDataURL('image/png');
+      } catch {
+        cleanArtworkCanvas = null;
+        previewThumbUrl = rawSourceUrl;
+      }
+      updateDesignUI();
+      applyAllLooks(true);
+    }
+
+    function loadEmbroideryUrl(url, name = 'Embroidery Design', meta = 'Physically stitched onto 6 Runway looks') {
       if (!url) return;
       rawSourceUrl = url;
       designName = name;
@@ -1965,18 +2550,15 @@
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        try {
-          processedDataUrl = extractPureEmbroidery(img, stripBg);
-        } catch {
-          processedDataUrl = url;
-        }
-        updateDesignUI();
-        applyAllLooks();
+        rawImgObj = img;
+        rebuildFromRawImage();
       };
       img.onerror = () => {
-        processedDataUrl = url;
+        rawImgObj = null;
+        previewThumbUrl = url;
+        for (let i = 0; i < 6; i++) lookBakedUrls[i] = url;
         updateDesignUI();
-        applyAllLooks();
+        applyAllLooks(false);
       };
       img.src = url;
     }
@@ -1986,10 +2568,10 @@
       const nameEl = document.getElementById('embDesignName');
       const subEl = document.getElementById('embDesignSub');
       const dot = document.getElementById('embStatusDot');
-      if (thumb && processedDataUrl) thumb.src = processedDataUrl;
+      if (thumb && previewThumbUrl) thumb.src = previewThumbUrl;
       if (nameEl) nameEl.textContent = designName || 'Embroidery Ready';
-      if (subEl) subEl.textContent = designMeta || 'Attached to all 6 models';
-      if (dot) dot.classList.toggle('empty', !processedDataUrl);
+      if (subEl) subEl.textContent = designMeta || 'Stitched onto all 6 models';
+      if (dot) dot.classList.toggle('empty', !previewThumbUrl);
     }
 
     function syncControlsFromActiveLook() {
@@ -2005,7 +2587,10 @@
       set('embYaw', cfg.yaw); txt('embYawVal', `${cfg.yaw}°`);
       set('embOpacity', cfg.opacity); txt('embOpacityVal', `${cfg.opacity}%`);
       set('embRelief', cfg.relief); txt('embReliefVal', `${cfg.relief}%`);
-      set('embBlend', cfg.blend);
+      set('embSheen', cfg.sheen); txt('embSheenVal', `${cfg.sheen}%`);
+      set('embDensity', cfg.density); txt('embDensityVal', `${cfg.density}%`);
+      set('embFold', cfg.fold); txt('embFoldVal', `${cfg.fold}%`);
+      set('embStyle', cfg.style || 'tatami');
       txt('embActiveLookName', LOOK_NAMES[i] || `Look 0${i + 1}`);
 
       document.querySelectorAll('#embLookPills [data-emb-go]').forEach((btn) => {
@@ -2051,8 +2636,9 @@
         const modelImg = await loadImg(look.image);
         ctx.drawImage(modelImg, 0, 0, canvas.width, canvas.height);
 
-        if (visible && processedDataUrl) {
-          const embImg = await loadImg(processedDataUrl);
+        const bakedUrl = lookBakedUrls[i];
+        if (visible && bakedUrl) {
+          const embImg = await loadImg(bakedUrl);
           const drawW = (cfg.scale / 100) * canvas.width;
           const drawH = drawW * (embImg.naturalHeight / Math.max(1, embImg.naturalWidth));
           const cx = (cfg.x / 100) * canvas.width;
@@ -2064,25 +2650,17 @@
           ctx.rotate((cfg.rot * Math.PI) / 180);
           ctx.scale(yawScale, 1);
           ctx.globalAlpha = cfg.opacity / 100;
-          if (cfg.blend && cfg.blend !== 'normal') ctx.globalCompositeOperation = cfg.blend;
-          const relief = cfg.relief / 100;
-          if (relief > 0.02) {
-            ctx.shadowColor = `rgba(0, 0, 0, ${(0.45 * relief).toFixed(2)})`;
-            ctx.shadowOffsetX = 1;
-            ctx.shadowOffsetY = 3 * relief;
-            ctx.shadowBlur = 3 * relief;
-          }
           ctx.drawImage(embImg, -drawW / 2, -drawH / 2, drawW, drawH);
           ctx.restore();
         }
 
         const a = document.createElement('a');
         a.href = canvas.toDataURL('image/png');
-        a.download = `runway-look-0${i + 1}-${(designName || 'embroidery').replace(/[^a-z0-9_-]+/gi, '_')}.png`;
+        a.download = `runway-embroidered-look-0${i + 1}-${(designName || 'design').replace(/[^a-z0-9_-]+/gi, '_')}.png`;
         a.click();
-        Bag.showToast(`Saved Look 0${i + 1} composite PNG`);
+        Bag.showToast(`Saved embroidered Look 0${i + 1} PNG`);
       } catch {
-        Bag.showToast('Unable to export cross-origin model image directly');
+        Bag.showToast('Unable to export model image directly');
       }
     }
 
@@ -2109,7 +2687,7 @@
         configs[i].x = Math.round(x * 2) / 2;
         configs[i].y = Math.round(y * 2) / 2;
         saveConfigs();
-        applyConfigToLook(i);
+        scheduleBakeLook(i, 90);
         syncControlsFromActiveLook();
       };
 
@@ -2120,7 +2698,10 @@
       };
 
       const onUp = (e) => {
-        if (draggingEmb && e.pointerId === draggingEmb.id) draggingEmb = null;
+        if (draggingEmb && e.pointerId === draggingEmb.id) {
+          draggingEmb = null;
+          if (runway) bakeAndApplyLook(runway.index);
+        }
       };
 
       runway.addEventListener('pointerdown', onDown, true);
@@ -2130,26 +2711,23 @@
     }
 
     async function loadInitialDesign() {
-      // 1. URL query param
       const params = new URLSearchParams(window.location.search);
       const qEmb = params.get('emb');
       if (qEmb) {
-        loadEmbroideryUrl(qEmb, params.get('name') || 'Generated Embroidery', 'Synced from Studio');
+        loadEmbroideryUrl(qEmb, params.get('name') || 'Generated Embroidery', 'Stitched onto 6 looks');
         return;
       }
 
-      // 2. LocalStorage shared with parent ZigZag Studio
       try {
         const saved = JSON.parse(localStorage.getItem(ACTIVE_EMB_KEY) || 'null');
         if (saved && saved.preview) {
           const st = saved.stats || {};
-          const meta = st.stitches ? `${st.stitches.toLocaleString()} stitches · ${st.colorCount || '?'} colors` : 'Synced from Studio';
+          const meta = st.stitches ? `${st.stitches.toLocaleString()} stitches · ${st.colorCount || '?'} colors` : 'Stitched onto 6 looks';
           loadEmbroideryUrl(saved.preview, saved.dstName || saved.originalName || 'Generated Embroidery', meta);
           return;
         }
       } catch {}
 
-      // 3. Fallback: latest converted job from server /api/history
       try {
         const res = await fetch('/api/history');
         if (res.ok) {
@@ -2166,6 +2744,8 @@
 
     function init(sec) {
       runway = sec;
+      preloadModelBuffers();
+
       const toggleBtn = document.getElementById('embToggleDrawer');
       const drawer = document.getElementById('embDrawer');
       const closeBtn = document.getElementById('embCloseDrawer');
@@ -2185,7 +2765,6 @@
       toggleBtn?.addEventListener('click', () => setDrawerOpen(drawer.hidden));
       closeBtn?.addEventListener('click', () => setDrawerOpen(false));
 
-      // Look switcher inside drawer
       document.querySelectorAll('#embLookPills [data-emb-go]').forEach((btn) => {
         btn.addEventListener('click', () => {
           runway.engage();
@@ -2193,7 +2772,6 @@
         });
       });
 
-      // Placement presets
       document.querySelectorAll('[data-emb-preset]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const p = PRESETS[btn.dataset.embPreset];
@@ -2202,13 +2780,12 @@
           const i = runway.index;
           Object.assign(configs[i], p);
           saveConfigs();
-          applyConfigToLook(i);
+          bakeAndApplyLook(i);
           syncControlsFromActiveLook();
         });
       });
 
-      // Sliders & select
-      const bindRange = (id, key, suffix) => {
+      const bindRange = (id, key, suffix, immediateRebake = false) => {
         const el = document.getElementById(id);
         el?.addEventListener('input', () => {
           runway.engage();
@@ -2217,7 +2794,7 @@
           const vEl = document.getElementById(`${id}Val`);
           if (vEl) vEl.textContent = `${el.value}${suffix}`;
           saveConfigs();
-          applyConfigToLook(i);
+          scheduleBakeLook(i, immediateRebake ? 45 : 85);
         });
       };
       bindRange('embX', 'x', '%');
@@ -2226,24 +2803,32 @@
       bindRange('embRot', 'rot', '°');
       bindRange('embYaw', 'yaw', '°');
       bindRange('embOpacity', 'opacity', '%');
-      bindRange('embRelief', 'relief', '%');
+      bindRange('embRelief', 'relief', '%', true);
+      bindRange('embSheen', 'sheen', '%', true);
+      bindRange('embDensity', 'density', '%', true);
+      bindRange('embFold', 'fold', '%', true);
 
-      document.getElementById('embBlend')?.addEventListener('change', (e) => {
+      document.getElementById('embStyle')?.addEventListener('change', (e) => {
         runway.engage();
         const i = runway.index;
-        configs[i].blend = e.target.value;
+        configs[i].style = e.target.value;
         saveConfigs();
-        applyConfigToLook(i);
+        bakeAndApplyLook(i);
       });
 
       document.getElementById('embVisible')?.addEventListener('change', (e) => {
         visible = e.target.checked;
-        applyAllLooks();
+        applyAllLooks(false);
       });
 
       document.getElementById('embStripBg')?.addEventListener('change', (e) => {
         stripBg = e.target.checked;
-        if (rawSourceUrl) loadEmbroideryUrl(rawSourceUrl, designName, designMeta);
+        rebuildFromRawImage();
+      });
+
+      document.getElementById('embStripInner')?.addEventListener('change', (e) => {
+        stripInner = e.target.checked;
+        rebuildFromRawImage();
       });
 
       document.getElementById('embDragModeBtn')?.addEventListener('click', () => setDragMode(!dragMode));
@@ -2252,21 +2837,20 @@
         const src = configs[runway.index];
         for (let i = 0; i < 6; i++) configs[i] = { ...src };
         saveConfigs();
-        applyAllLooks();
-        Bag.showToast('Applied embroidery position & style to all 6 looks');
+        applyAllLooks(true);
+        Bag.showToast('Applied stitch style & placement to all 6 looks');
       });
 
       document.getElementById('embResetBtn')?.addEventListener('click', () => {
         const i = runway.index;
         configs[i] = { ...DEFAULT_LOOK_CONFIGS[i] };
         saveConfigs();
-        applyConfigToLook(i);
+        bakeAndApplyLook(i);
         syncControlsFromActiveLook();
       });
 
       document.getElementById('embDownloadLookBtn')?.addEventListener('click', downloadCurrentLookPng);
 
-      // Custom PNG upload
       const upBtn = document.getElementById('embUploadBtn');
       const upIn = document.getElementById('embUploadInput');
       upBtn?.addEventListener('click', () => upIn?.click());
@@ -2275,25 +2859,23 @@
         if (!file) return;
         const reader = new FileReader();
         reader.onload = () => {
-          loadEmbroideryUrl(reader.result, file.name, 'Uploaded custom embroidery');
+          loadEmbroideryUrl(reader.result, file.name, 'Synthesized real embroidery');
         };
         reader.readAsDataURL(file);
         e.target.value = '';
       });
 
-      // Keep synced on look change & popup open
       runway.addEventListener('runway:change', () => syncControlsFromActiveLook());
       runway.addEventListener('runway:popup', (e) => {
-        if (e.detail?.open) applyConfigToLook(e.detail.index);
+        if (e.detail?.open) applyTransformOnly(e.detail.index);
       });
 
-      // Listen for live postMessage from parent ZigZag Studio
       window.addEventListener('message', (e) => {
         if (e.origin !== window.location.origin) return;
         const msg = e.data;
         if (msg && msg.type === 'SET_EMBROIDERY' && msg.job?.files?.preview) {
           const st = msg.job.stats || {};
-          const meta = st.stitches ? `${st.stitches.toLocaleString()} stitches · ${st.colorCount || '?'} colors` : 'Synced from Studio';
+          const meta = st.stitches ? `${st.stitches.toLocaleString()} stitches · ${st.colorCount || '?'} colors` : 'Stitched onto 6 looks';
           loadEmbroideryUrl(
             `${msg.job.files.preview}?t=${Date.now()}`,
             msg.job.files.dstName || msg.job.originalName || 'Generated Embroidery',
@@ -2302,13 +2884,12 @@
         }
       });
 
-      // Listen for localStorage updates across tabs
       window.addEventListener('storage', (e) => {
         if (e.key === ACTIVE_EMB_KEY && e.newValue) {
           try {
             const saved = JSON.parse(e.newValue);
             if (saved?.preview) {
-              loadEmbroideryUrl(`${saved.preview}?t=${Date.now()}`, saved.dstName || 'Generated Embroidery', 'Synced from Studio');
+              loadEmbroideryUrl(`${saved.preview}?t=${Date.now()}`, saved.dstName || 'Generated Embroidery', 'Stitched onto 6 looks');
             }
           } catch {}
         }
@@ -2316,7 +2897,7 @@
 
       bindDirectDrag();
       syncControlsFromActiveLook();
-      applyAllLooks();
+      applyAllLooks(false);
       loadInitialDesign();
     }
 

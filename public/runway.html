@@ -1606,9 +1606,48 @@
       </label>
       <label class="emb-check">
         <input type="checkbox" id="embStripBg" checked />
-        <span>Auto-Strip Hoop Border &amp; Cloth BG</span>
+        <span>Strip Hoop &amp; White Cloth Box</span>
+      </label>
+      <label class="emb-check">
+        <input type="checkbox" id="embStripInner" checked />
+        <span>Remove Inner White Gaps (True Cutout)</span>
       </label>
       <button type="button" id="embDragModeBtn" class="emb-btn-sm" style="width:100%; margin-top:4px;">✥ Drag Directly on Model: OFF</button>
+    </div>
+
+    <div class="emb-d-section">
+      <div class="emb-d-label"><span>Embroidery Stitch Quality</span></div>
+      <div class="emb-slider-row">
+        <div class="emb-slider-top"><span>Stitch Type</span></div>
+        <select id="embStyle" class="emb-select">
+          <option value="tatami" selected>Commercial Tatami + Satin Edge</option>
+          <option value="puff3d">Heavy 3D Puff Embroidery</option>
+          <option value="vintage">Vintage Knit / Chain Stitch</option>
+          <option value="patch">Sewn Merrowed Patch Badge</option>
+        </select>
+      </div>
+
+      <div class="emb-grid-2" style="margin-top:8px;">
+        <div class="emb-slider-row">
+          <div class="emb-slider-top"><span>3D Stitch Depth</span><span id="embReliefVal">85%</span></div>
+          <input type="range" id="embRelief" min="10" max="100" step="5" value="85" />
+        </div>
+        <div class="emb-slider-row">
+          <div class="emb-slider-top"><span>Rayon Sheen</span><span id="embSheenVal">75%</span></div>
+          <input type="range" id="embSheen" min="0" max="100" step="5" value="75" />
+        </div>
+      </div>
+
+      <div class="emb-grid-2">
+        <div class="emb-slider-row">
+          <div class="emb-slider-top"><span>Thread Grain</span><span id="embDensityVal">70%</span></div>
+          <input type="range" id="embDensity" min="20" max="100" step="5" value="70" />
+        </div>
+        <div class="emb-slider-row">
+          <div class="emb-slider-top"><span>Cloth Fold Blend</span><span id="embFoldVal">80%</span></div>
+          <input type="range" id="embFold" min="0" max="100" step="5" value="80" />
+        </div>
+      </div>
     </div>
 
     <div class="emb-d-section">
@@ -1640,12 +1679,12 @@
     <div class="emb-d-section">
       <div class="emb-grid-2">
         <div class="emb-slider-row">
-          <div class="emb-slider-top"><span>Pos X</span><span id="embXVal">53%</span></div>
-          <input type="range" id="embX" min="18" max="82" step="0.5" value="53" />
+          <div class="emb-slider-top"><span>Pos X</span><span id="embXVal">54%</span></div>
+          <input type="range" id="embX" min="18" max="82" step="0.5" value="54" />
         </div>
         <div class="emb-slider-row">
-          <div class="emb-slider-top"><span>Pos Y</span><span id="embYVal">27%</span></div>
-          <input type="range" id="embY" min="10" max="74" step="0.5" value="27" />
+          <div class="emb-slider-top"><span>Pos Y</span><span id="embYVal">25%</span></div>
+          <input type="range" id="embY" min="10" max="74" step="0.5" value="25" />
         </div>
       </div>
 
@@ -1665,25 +1704,9 @@
         </div>
       </div>
 
-      <div class="emb-grid-2">
-        <div class="emb-slider-row">
-          <div class="emb-slider-top"><span>Opacity</span><span id="embOpacityVal">96%</span></div>
-          <input type="range" id="embOpacity" min="25" max="100" step="1" value="96" />
-        </div>
-        <div class="emb-slider-row">
-          <div class="emb-slider-top"><span>Stitch Relief</span><span id="embReliefVal">70%</span></div>
-          <input type="range" id="embRelief" min="0" max="100" step="5" value="70" />
-        </div>
-      </div>
-
-      <div class="emb-slider-row" style="margin-top:6px;">
-        <div class="emb-slider-top"><span>Fabric Blend Mode</span></div>
-        <select id="embBlend" class="emb-select">
-          <option value="normal">Stitched Raised (Default)</option>
-          <option value="multiply">Multiply (Light / White Fabric)</option>
-          <option value="hard-light">Soft Knit Blend</option>
-          <option value="screen">Bright Thread Pop (Dark Fabric)</option>
-        </select>
+      <div class="emb-slider-row" style="margin-top:4px;">
+        <div class="emb-slider-top"><span>Opacity</span><span id="embOpacityVal">98%</span></div>
+        <input type="range" id="embOpacity" min="30" max="100" step="1" value="98" />
       </div>
     </div>
 
