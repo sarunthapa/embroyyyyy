@@ -289,8 +289,8 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
     const v = Number(opts.spacing);
     if (!Number.isNaN(v) && v >= 0.2 && v <= 1.5) setTokens.push(`s=${v}`);
   } else if (commercialOpt) {
-    // Commercial 0.42 mm safe density prevents ZigZag's 0.25 mm hobby default from puckering/cutting fabric
-    setTokens.push('s=0.42');
+    // Commercial 0.46 mm safe tatami density keeps rows 100% smooth & parallel while preventing puckering/holes
+    setTokens.push('s=0.46');
   }
 
   if (opts.maxStitch !== '' && opts.maxStitch != null) {

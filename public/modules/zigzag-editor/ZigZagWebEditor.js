@@ -345,10 +345,10 @@ export class ZigZagWebEditor {
       this._callTool('align_objects', { objects: objs, align: 'middle', to: 'hoop' });
     });
     this.root.querySelector('#zzAutoFixBtn').addEventListener('click', () => {
-      const adjusted = this._applyCommercialDensity(0.42);
+      const adjusted = this._applyCommercialDensity(0.46);
       const res = JSON.parse(this.studio.auto_fix_issues());
       this._syncFromWasm();
-      this.onLog(`Commercial Fix: spaced ${adjusted} dense fill(s) to 0.42 mm & applied ${res.made} ZigZag fix(es) (${res.left} warning(s) left).`, 'ok');
+      this.onLog(`Commercial Fix: spaced ${adjusted} dense fill(s) to 0.46 mm & applied ${res.made} ZigZag fix(es) (${res.left} warning(s) left).`, 'ok');
     });
 
     // Exports
@@ -538,7 +538,7 @@ export class ZigZagWebEditor {
     }
   }
 
-  _applyCommercialDensity(targetSpacing = 0.42) {
+  _applyCommercialDensity(targetSpacing = 0.46) {
     if (!this.studio) return 0;
     const shapes = JSON.parse(this.studio.shapes() || '[]');
     const denseFillIds = [];
@@ -613,7 +613,7 @@ export class ZigZagWebEditor {
 
       let spacedCount = 0;
       if (isRaster && this.autoCommercialDensity) {
-        spacedCount = this._applyCommercialDensity(0.42);
+        spacedCount = this._applyCommercialDensity(0.46);
       }
 
       this.selected = [];
@@ -621,7 +621,7 @@ export class ZigZagWebEditor {
       this._syncFromWasm(true);
       this.fitToHoop();
       this.onLog(
-        `Opened ${fileName} (${this.shapes.length} shapes, ${(this.plan?.stitches || 0).toLocaleString()} stitches${strippedBg ? ', solid BG removed' : ''}${spacedCount ? `, ${spacedCount} fills tuned to 0.42 mm commercial spacing` : ''}).`,
+        `Opened ${fileName} (${this.shapes.length} shapes, ${(this.plan?.stitches || 0).toLocaleString()} stitches${strippedBg ? ', solid BG removed' : ''}${spacedCount ? `, ${spacedCount} fills tuned to 0.46 mm commercial spacing` : ''}).`,
         'ok'
       );
     } catch (err) {
@@ -666,7 +666,7 @@ export class ZigZagWebEditor {
       }
       try { this.studio.set_settings(JSON.stringify({ name: job.baseName || 'design', remove_overlaps: true, group_colors: true })); } catch {}
       if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'].includes(ext) && this.autoCommercialDensity) {
-        this._applyCommercialDensity(0.42);
+        this._applyCommercialDensity(0.46);
       }
       this.lastLoadedJobId = job.jobId;
       this.selected = [];
@@ -1299,7 +1299,7 @@ export class ZigZagWebEditor {
         </div>
         <div class="zz-btn-row" style="margin-top:8px;">
           <button type="button" class="zz-btn" id="zzStripBgShapesBtn" title="Hide any full-canvas white background layer">🧹 Strip White BG</button>
-          <button type="button" class="zz-btn" id="zzCommDensityBtn" title="Set all dense fills to commercial 0.42 mm spacing">⚙ 0.42mm Density</button>
+          <button type="button" class="zz-btn" id="zzCommDensityBtn" title="Set all dense fills to commercial 0.46 mm spacing">⚙ 0.46mm Density</button>
         </div>
       </div>
     `;
@@ -1450,9 +1450,9 @@ export class ZigZagWebEditor {
     panel.querySelector('#zzDocGroupColors')?.addEventListener('change', (e) => setDoc({ group_colors: e.target.checked }));
     panel.querySelector('#zzStripBgShapesBtn')?.addEventListener('click', () => this._stripBackgroundShapes());
     panel.querySelector('#zzCommDensityBtn')?.addEventListener('click', () => {
-      const n = this._applyCommercialDensity(0.42);
+      const n = this._applyCommercialDensity(0.46);
       this._syncFromWasm();
-      this.onLog(n ? `Tuned ${n} fill shape(s) to commercial 0.42 mm spacing.` : 'All fill shapes already have >= 0.42 mm spacing.', 'ok');
+      this.onLog(n ? `Tuned ${n} fill shape(s) to commercial 0.46 mm spacing.` : 'All fill shapes already have >= 0.46 mm spacing.', 'ok');
     });
   }
 

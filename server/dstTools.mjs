@@ -308,16 +308,12 @@ export function optimizeDst(buf, {
   let outX = 0, outY = 0;
   let justJumpedOrChanged = true;
 
-  // Global cross-color density maps so stacked layers & overlapping fills never exceed commercial limits:
-  // - 1.0mm micro-cells cap at <= 3 penetrations/mm²
-  // - 2.0mm cells (4 mm²) cap at <= 12 penetrations (3.0 st/mm²), eliminating >3.5 st/mm² puckering warnings
-  const cellHits1 = new Map();
-  const cellHits2 = new Map();
+  // Surgical needle-hammer guard: track 0.6mm x 0.6mm micro-spots per color so we ONLY skip
+  // genuinely stacked needle-breaking pileups (>= 4 punches in 0.36 mm²), NEVER ripping clean parallel tatami rows!
+  let cellHits = new Map();
   const recordCellHit = (px, py) => {
-    const k1 = `${Math.floor(px / 10)},${Math.floor(py / 10)}`;
-    const k2 = `${Math.floor(px / 20)},${Math.floor(py / 20)}`;
-    cellHits1.set(k1, (cellHits1.get(k1) || 0) + 1);
-    cellHits2.set(k2, (cellHits2.get(k2) || 0) + 1);
+    const k = `${Math.floor(px / 6)},${Math.floor(py / 6)}`;
+    cellHits.set(k, (cellHits.get(k) || 0) + 1);
   };
 
   const flushPendingAsStitch = (targetX, targetY) => {
@@ -342,17 +338,16 @@ export function optimizeDst(buf, {
     }
 
     if (c.op === 'COLOR') {
-      // Preserve exact coordinate before color change if needed
       if (outX !== curX || outY !== curY) {
         flushPendingAsStitch(curX, curY);
       }
       cleaned.push({ op: 'COLOR', dx: 0, dy: 0 });
       justJumpedOrChanged = true;
+      cellHits = new Map();
       continue;
     }
 
     if (c.op === 'JUMP') {
-      // Flush any skipped tail stitch before jumping away (only if meaningful move)
       const prevX = curX - c.dx;
       const prevY = curY - c.dy;
       if (outX !== prevX || outY !== prevY) {
@@ -375,8 +370,6 @@ export function optimizeDst(buf, {
     const dy = curY - outY;
     const dist = Math.hypot(dx, dy);
 
-    // After a jump/trim/color-change, keep the single sink-needle drop only if the very next command
-    // isn't already another stitch that can move cleanly; skip duplicate 0,0 stitches!
     if (dist === 0) {
       if (justJumpedOrChanged) {
         const next = cmds[i + 1];
@@ -397,7 +390,7 @@ export function optimizeDst(buf, {
     const next = cmds[i + 1];
     const isLastBeforeBreak = !next || next.op !== 'STITCH';
 
-    // 1. Clean sub-threshold micro-stitches (preserve final endpoint if it's >= 0.45mm so shapes stay crisp)
+    // 1. Clean sub-threshold micro-stitches (preserve final endpoint >= 0.45mm so outlines stay sharp)
     if (cleanMicroStitches && dist < minUnits) {
       if (!isLastBeforeBreak || dist < 4.5) {
         removedMicro++;
@@ -405,24 +398,21 @@ export function optimizeDst(buf, {
       }
     }
 
-    // 2. Global commercial density guard across ALL stitch lengths (including 3.0mm tatami fills & layered stops)
-    if (guardDensity && !isLastBeforeBreak && dist <= 52) {
-      const k1 = `${Math.floor(curX / 10)},${Math.floor(curY / 10)}`;
-      const k2 = `${Math.floor(curX / 20)},${Math.floor(curY / 20)}`;
-      const hits1 = cellHits1.get(k1) || 0;
-      const hits2 = cellHits2.get(k2) || 0;
-      if (hits1 >= 3 || hits2 >= 11) {
-        // Only skip if skipping won't create an overly long stitch (> 7.5mm)
+    // 2. Surgical needle-hammer guard: ONLY skip short stacked punches (< 1.8mm) hitting the same 0.6mm spot >= 4 times,
+    //    and never bridge longer than 4.5mm — preserves 100% crisp, parallel tatami fill rows with zero diagonal scratches!
+    if (guardDensity && !isLastBeforeBreak && dist < 18) {
+      const k = `${Math.floor(curX / 6)},${Math.floor(curY / 6)}`;
+      const hits = cellHits.get(k) || 0;
+      if (hits >= 4) {
         const nextX = curX + next.dx;
         const nextY = curY + next.dy;
-        if (Math.hypot(nextX - outX, nextY - outY) <= 75) {
+        if (Math.hypot(nextX - outX, nextY - outY) <= 45) {
           removedDense++;
           continue;
         }
       }
     }
 
-    // If accumulated move exceeded 11.5 mm after skipping, split smoothly
     cleaned.push({ op: 'STITCH', dx, dy });
     recordCellHit(curX, curY);
     outX = curX;
