@@ -244,13 +244,20 @@ export function encodeDst({ name = 'DESIGN', cmds = [], colors = [] }) {
 
   // Embed Extended Tajima TC: thread color records inside the remaining 387 bytes of the 512-byte header.
   // Supported by ZigZag, pyembroidery, Ink/Stitch, Wilcom/Pulse & modern DST viewers; ignored safely by legacy hardware.
+  // Automatically switch to compact TC:#rrggbb,Name,Code format when >10 colors so all 16–22 stops fit in 512 bytes.
+  const compactTc = colors.length > 10;
+  const ultraTc = colors.length > 14;
   for (const c of colors) {
     const hex = (typeof c === 'string' ? c : c.hex || '#1e1e1e').toLowerCase();
     const matched = matchCommercialThread(hex);
-    const cleanName = matched.name.replace(/[^\x20-\x7e]/g, '').replace(/,/g, '').slice(0, 18);
-    const tcLine = `TC:${matched.hex},${cleanName},${matched.madeira.replace('Madeira ', '')}\r`;
+    const code = matched.madeira.replace('Madeira ', '').replace(/^#/, '');
+    const cleanName = matched.name.replace(/[^\x20-\x7e]/g, '').replace(/,/g, '').slice(0, ultraTc ? 5 : (compactTc ? 8 : 18));
+    const tcLine = `TC:${matched.hex},${cleanName},${code}\r`;
+    const ultraCompact = `TC:${matched.hex},,${code}\r`;
     if (header.length + tcLine.length + 1 <= 512) {
       header += tcLine;
+    } else if (header.length + ultraCompact.length + 1 <= 512) {
+      header += ultraCompact;
     } else {
       break;
     }
@@ -301,14 +308,24 @@ export function optimizeDst(buf, {
   let outX = 0, outY = 0;
   let justJumpedOrChanged = true;
 
-  // Per-color 0.5mm micro-cell density tracker to prevent fabric-cutting needle holes
-  let cellHits = new Map();
+  // Global cross-color density maps so stacked layers & overlapping fills never exceed commercial limits:
+  // - 1.0mm micro-cells cap at <= 3 penetrations/mm²
+  // - 2.0mm cells (4 mm²) cap at <= 12 penetrations (3.0 st/mm²), eliminating >3.5 st/mm² puckering warnings
+  const cellHits1 = new Map();
+  const cellHits2 = new Map();
+  const recordCellHit = (px, py) => {
+    const k1 = `${Math.floor(px / 10)},${Math.floor(py / 10)}`;
+    const k2 = `${Math.floor(px / 20)},${Math.floor(py / 20)}`;
+    cellHits1.set(k1, (cellHits1.get(k1) || 0) + 1);
+    cellHits2.set(k2, (cellHits2.get(k2) || 0) + 1);
+  };
 
   const flushPendingAsStitch = (targetX, targetY) => {
     const dx = targetX - outX;
     const dy = targetY - outY;
     if (dx === 0 && dy === 0 && !justJumpedOrChanged) return;
     cleaned.push({ op: 'STITCH', dx, dy });
+    recordCellHit(targetX, targetY);
     outX = targetX;
     outY = targetY;
     justJumpedOrChanged = false;
@@ -331,7 +348,6 @@ export function optimizeDst(buf, {
       }
       cleaned.push({ op: 'COLOR', dx: 0, dy: 0 });
       justJumpedOrChanged = true;
-      cellHits = new Map();
       continue;
     }
 
@@ -363,17 +379,14 @@ export function optimizeDst(buf, {
     // isn't already another stitch that can move cleanly; skip duplicate 0,0 stitches!
     if (dist === 0) {
       if (justJumpedOrChanged) {
-        // Peek ahead: if next command is a STITCH with a reasonable step, the needle drops on arrival
-        // only when we keep a sink stitch. Keep 1 anchor stitch only at the very start of a run if needed,
-        // otherwise drop redundant zero-length punches.
         const next = cmds[i + 1];
         if (next && next.op === 'STITCH' && Math.hypot(next.dx, next.dy) >= minUnits) {
-          // Drop the 0-length punch so the pantograph lands cleanly on the first real stitch without double-punching
           removedMicro++;
           justJumpedOrChanged = false;
           continue;
         }
         cleaned.push({ op: 'STITCH', dx: 0, dy: 0 });
+        recordCellHit(outX, outY);
         justJumpedOrChanged = false;
       } else {
         removedMicro++;
@@ -392,29 +405,26 @@ export function optimizeDst(buf, {
       }
     }
 
-    // 2. Guard localized extreme needle density inside 0.8mm buckets (prevents needle holes/puckering)
-    if (guardDensity && !isLastBeforeBreak && dist < 24) {
-      const gx = Math.floor(curX / 8);
-      const gy = Math.floor(curY / 8);
-      const key = `${gx},${gy}`;
-      const hits = cellHits.get(key) || 0;
-      if (hits >= 3) {
-        // Only skip if skipping won't create an overly long stitch (> 6.5mm)
+    // 2. Global commercial density guard across ALL stitch lengths (including 3.0mm tatami fills & layered stops)
+    if (guardDensity && !isLastBeforeBreak && dist <= 52) {
+      const k1 = `${Math.floor(curX / 10)},${Math.floor(curY / 10)}`;
+      const k2 = `${Math.floor(curX / 20)},${Math.floor(curY / 20)}`;
+      const hits1 = cellHits1.get(k1) || 0;
+      const hits2 = cellHits2.get(k2) || 0;
+      if (hits1 >= 3 || hits2 >= 11) {
+        // Only skip if skipping won't create an overly long stitch (> 7.5mm)
         const nextX = curX + next.dx;
         const nextY = curY + next.dy;
-        if (Math.hypot(nextX - outX, nextY - outY) <= 65) {
+        if (Math.hypot(nextX - outX, nextY - outY) <= 75) {
           removedDense++;
           continue;
         }
       }
-      cellHits.set(key, hits + 1);
-    } else {
-      const key = `${Math.floor(curX / 8)},${Math.floor(curY / 8)}`;
-      cellHits.set(key, (cellHits.get(key) || 0) + 1);
     }
 
     // If accumulated move exceeded 11.5 mm after skipping, split smoothly
     cleaned.push({ op: 'STITCH', dx, dy });
+    recordCellHit(curX, curY);
     outX = curX;
     outY = curY;
     justJumpedOrChanged = false;

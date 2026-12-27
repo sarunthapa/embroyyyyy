@@ -109,7 +109,10 @@ export class ZigZagWebEditor {
     this.penPoints = [];
     this.spaceDown = false;
     this.showIssuesPop = false;
+    this.autoRemoveBg = true;
+    this.autoCommercialDensity = true;
     this.lastLoadedJobId = null;
+    this.lastSavedJob = null;
   }
 
   _iconSvg(name, fallback = '•', size = 16) {
@@ -191,6 +194,7 @@ export class ZigZagWebEditor {
               <canvas id="zzCanvas"></canvas>
               <div class="zz-canvas-hud" id="zzCanvasHud"></div>
               <div class="zz-issues-pop hidden" id="zzIssuesPop"></div>
+              <div class="zz-export-modal hidden" id="zzExportModal"></div>
               <div class="converting-overlay" id="zzOverlay">
                 <div class="glow-spinner"></div>
                 <div id="zzOverlayMsg">Initializing ZigZag Studio…</div>
@@ -218,28 +222,31 @@ export class ZigZagWebEditor {
     topbar.innerHTML = `
       <div class="zz-tb-group">
         <button type="button" class="zz-btn zz-btn-accent" id="zzOpenFileBtn" title="Open PNG, JPG, SVG, PES, DST, JEF, VP3">📂 Open File</button>
+        <label class="zz-toggle-pill" title="Automatically strip solid white/paper background when opening PNG/JPG/WebP images">
+          <input type="checkbox" id="zzAutoBgChk"${this.autoRemoveBg ? ' checked' : ''} />
+          <span>Remove BG</span>
+        </label>
         <button type="button" class="zz-btn" id="zzNewBtn" title="New blank hoop">＋ New</button>
         <span class="zz-sep"></span>
         <button type="button" class="zz-btn" id="zzUndoBtn" title="Undo (Ctrl+Z)">↶</button>
         <button type="button" class="zz-btn" id="zzRedoBtn" title="Redo (Ctrl+Shift+Z)">↷</button>
         <span class="zz-sep"></span>
         <button type="button" class="zz-btn" id="zzDupBtn" title="Duplicate selected (Ctrl+D)">⧉ Dup</button>
-        <button type="button" class="zz-btn" id="zzCopyStyleBtn" title="Copy Stitch Style">🎨 Copy Style</button>
-        <button type="button" class="zz-btn" id="zzPasteStyleBtn" title="Paste Stitch Style">🖌 Paste Style</button>
+        <button type="button" class="zz-btn" id="zzCopyStyleBtn" title="Copy Stitch Style">🎨 Copy</button>
+        <button type="button" class="zz-btn" id="zzPasteStyleBtn" title="Paste Stitch Style">🖌 Paste</button>
         <button type="button" class="zz-btn zz-btn-danger" id="zzDelBtn" title="Delete selected (Del)">🗑</button>
         <span class="zz-sep"></span>
         <button type="button" class="zz-btn" id="zzUniteBtn" title="Pathfinder Unite (2+ shapes)">⊕ Unite</button>
         <button type="button" class="zz-btn" id="zzSubBtn" title="Pathfinder Subtract Front (2+ shapes)">⊖ Cut</button>
         <button type="button" class="zz-btn" id="zzGroupBtn" title="Group Selected">▦ Group</button>
-        <button type="button" class="zz-btn" id="zzUngroupBtn" title="Ungroup">▤ Ungroup</button>
         <button type="button" class="zz-btn" id="zzCenterBtn" title="Center selected in hoop">◎ Center</button>
-        <button type="button" class="zz-btn zz-btn-warn" id="zzAutoFixBtn" title="Run ZigZag Auto-Fix All Issues">✨ Auto-Fix</button>
+        <button type="button" class="zz-btn zz-btn-warn" id="zzAutoFixBtn" title="Run Commercial 0.42mm Density & ZigZag Auto-Fix">✨ Commercial Fix</button>
       </div>
       <div class="zz-tb-group">
         <button type="button" class="zz-btn" id="zzExpSvgBtn" title="Download Editable ZigZag SVG">SVG</button>
-        <button type="button" class="zz-btn" id="zzExpPesBtn" title="Download Brother .PES (True Colors)">PES</button>
-        <button type="button" class="zz-btn" id="zzExpJefBtn" title="Download Janome .JEF">JEF</button>
-        <button type="button" class="zz-btn zz-btn-primary" id="zzSaveSyncBtn" title="Optimize commercial DST (9+/10 + TC/EDR/INF/PES) & sync to 3D + Merch Mockups">⚡ Export Clean DST &amp; Sync Mockups</button>
+        <button type="button" class="zz-btn zz-btn-accent" id="zzExpPesBtn" title="Download Brother .PES (True RGB Colors Embedded)">PES</button>
+        <button type="button" class="zz-btn" id="zzExpJefBtn" title="Download Janome .JEF (True Colors)">JEF</button>
+        <button type="button" class="zz-btn zz-btn-primary" id="zzSaveSyncBtn" title="Optimize commercial DST (9+/10 + TC/EDR/INF/PES Color Pack) & sync to 3D + Merch Mockups">⚡ Export Clean DST &amp; Sync Mockups</button>
       </div>
     `;
 
@@ -290,6 +297,9 @@ export class ZigZagWebEditor {
     // Wire toolbar events
     const fileInput = this.root.querySelector('#zzFileInput');
     this.root.querySelector('#zzOpenFileBtn').addEventListener('click', () => fileInput.click());
+    this.root.querySelector('#zzAutoBgChk').addEventListener('change', (e) => {
+      this.autoRemoveBg = e.target.checked;
+    });
     fileInput.addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
@@ -329,19 +339,16 @@ export class ZigZagWebEditor {
       if (this.selected.length < 2) return;
       this._callTool('group_objects', { objects: this.selected, name: 'Group' });
     });
-    this.root.querySelector('#zzUngroupBtn').addEventListener('click', () => {
-      if (!this.selected.length) return;
-      this._callTool('ungroup_objects', { objects: this.selected });
-    });
     this.root.querySelector('#zzCenterBtn').addEventListener('click', () => {
       const objs = this.selected.length ? this.selected : 'all';
       this._callTool('align_objects', { objects: objs, align: 'center', to: 'hoop' });
       this._callTool('align_objects', { objects: objs, align: 'middle', to: 'hoop' });
     });
     this.root.querySelector('#zzAutoFixBtn').addEventListener('click', () => {
+      const adjusted = this._applyCommercialDensity(0.42);
       const res = JSON.parse(this.studio.auto_fix_issues());
       this._syncFromWasm();
-      this.onLog(`ZigZag Auto-Fix applied ${res.made} fix(es); ${res.left} warning(s) remaining.`, res.made > 0 ? 'ok' : 'info');
+      this.onLog(`Commercial Fix: spaced ${adjusted} dense fill(s) to 0.42 mm & applied ${res.made} ZigZag fix(es) (${res.left} warning(s) left).`, 'ok');
     });
 
     // Exports
@@ -400,18 +407,223 @@ export class ZigZagWebEditor {
     this.draw();
   }
 
+  async _stripSolidBackgroundFromImage(bytes, fileName) {
+    const ext = (fileName.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
+    if (!['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'].includes(ext)) {
+      return { bytes, fileName, stripped: false };
+    }
+    try {
+      const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+      const blob = new Blob([bytes], { type: mime });
+      const bmp = await createImageBitmap(blob);
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+      const w = Math.max(1, Math.round(bmp.width * scale));
+      const h = Math.max(1, Math.round(bmp.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0, w, h);
+      bmp.close?.();
+
+      const img = ctx.getImageData(0, 0, w, h);
+      const d = img.data;
+
+      // Check border pixels: if already transparent (>= 8%), leave untouched!
+      const borderIdx = [];
+      for (let x = 0; x < w; x++) {
+        borderIdx.push(x, (h - 1) * w + x);
+      }
+      for (let y = 1; y < h - 1; y++) {
+        borderIdx.push(y * w, y * w + (w - 1));
+      }
+      let transparentBorder = 0;
+      const br = [], bg = [], bb = [];
+      for (const p of borderIdx) {
+        const o = p * 4;
+        if (d[o + 3] < 24) {
+          transparentBorder++;
+        } else {
+          br.push(d[o]);
+          bg.push(d[o + 1]);
+          bb.push(d[o + 2]);
+        }
+      }
+      if (transparentBorder / borderIdx.length >= 0.08 || br.length === 0) {
+        return { bytes, fileName, stripped: false };
+      }
+
+      br.sort((a, b) => a - b);
+      bg.sort((a, b) => a - b);
+      bb.sort((a, b) => a - b);
+      const mid = Math.floor(br.length / 2);
+      const refR = br[mid], refG = bg[mid], refB = bb[mid];
+
+      // Confirm solid outer paper/canvas background (>= 55% of border near median color)
+      let uniform = 0;
+      for (let i = 0; i < br.length; i++) {
+        const dist = Math.hypot(br[i] - refR, bg[i] - refG, bb[i] - refB);
+        if (dist <= 44) uniform++;
+      }
+      if (uniform / br.length < 0.55) {
+        return { bytes, fileName, stripped: false };
+      }
+
+      // BFS flood-fill from all matching border pixels
+      const tol = 40;
+      const visited = new Uint8Array(w * h);
+      const removed = new Uint8Array(w * h);
+      const q = new Int32Array(w * h);
+      let qh = 0, qt = 0;
+
+      for (const p of borderIdx) {
+        if (visited[p]) continue;
+        const o = p * 4;
+        if (Math.hypot(d[o] - refR, d[o + 1] - refG, d[o + 2] - refB) <= tol) {
+          visited[p] = 1;
+          q[qt++] = p;
+        }
+      }
+
+      let removedCount = 0;
+      while (qh < qt) {
+        const p = q[qh++];
+        removed[p] = 1;
+        d[p * 4 + 3] = 0;
+        removedCount++;
+        const x = p % w;
+        const y = (p - x) / w;
+        const nbs = [];
+        if (x > 0) nbs.push(p - 1);
+        if (x < w - 1) nbs.push(p + 1);
+        if (y > 0) nbs.push(p - w);
+        if (y < h - 1) nbs.push(p + w);
+        for (const np of nbs) {
+          if (visited[np]) continue;
+          visited[np] = 1;
+          const o = np * 4;
+          if (Math.hypot(d[o] - refR, d[o + 1] - refG, d[o + 2] - refB) <= tol) {
+            q[qt++] = np;
+          }
+        }
+      }
+
+      if (removedCount < w * h * 0.02) {
+        return { bytes, fileName, stripped: false };
+      }
+
+      // 1px soft halo cleanup around removed background edges so white fringe isn't traced
+      const haloTol = 70;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const p = y * w + x;
+          if (removed[p]) continue;
+          if (removed[p - 1] || removed[p + 1] || removed[p - w] || removed[p + w]) {
+            const o = p * 4;
+            if (Math.hypot(d[o] - refR, d[o + 1] - refG, d[o + 2] - refB) <= haloTol) {
+              d[o + 3] = 0;
+            }
+          }
+        }
+      }
+
+      ctx.putImageData(img, 0, 0);
+      const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const outBytes = new Uint8Array(await outBlob.arrayBuffer());
+      const cleanName = fileName.replace(/\.[a-z0-9]+$/i, '') + '.png';
+      return { bytes: outBytes, fileName: cleanName, stripped: true };
+    } catch {
+      return { bytes, fileName, stripped: false };
+    }
+  }
+
+  _applyCommercialDensity(targetSpacing = 0.42) {
+    if (!this.studio) return 0;
+    const shapes = JSON.parse(this.studio.shapes() || '[]');
+    const denseFillIds = [];
+    for (const s of shapes) {
+      if (s.hidden) continue;
+      if (s.kind === 'fill' && Number(s.spacing || 0) < targetSpacing - 0.01) {
+        denseFillIds.push(s.i);
+      }
+    }
+    if (denseFillIds.length) {
+      this.studio.set_params(new Uint32Array(denseFillIds), JSON.stringify({ spacing: targetSpacing }));
+    }
+    try {
+      this.studio.set_settings(JSON.stringify({ remove_overlaps: true, group_colors: true }));
+    } catch {}
+    return denseFillIds.length;
+  }
+
+  _stripBackgroundShapes() {
+    if (!this.studio || !this.shapes.length) return 0;
+    const b = this.plan?.bounds;
+    if (!b) return 0;
+    const totalW = Math.max(1, b[2] - b[0]);
+    const totalH = Math.max(1, b[3] - b[1]);
+    const bgIds = [];
+    for (const s of this.shapes) {
+      if (s.hidden || s.kind === 'skip') continue;
+      const sb = this._shapeBounds(s.i);
+      if (!sb) continue;
+      const sw = sb[2] - sb[0];
+      const sh = sb[3] - sb[1];
+      const hex = String(s.color || '').replace('#', '');
+      const n = parseInt(hex.length === 6 ? hex : '000000', 16);
+      const lum = ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114;
+      if (lum > 225 && sw >= totalW * 0.72 && sh >= totalH * 0.72) {
+        bgIds.push(s.i);
+      }
+    }
+    if (bgIds.length) {
+      this.studio.set_params(new Uint32Array(bgIds), JSON.stringify({ hidden: true }));
+      this._syncFromWasm();
+      this.onLog(`Hid ${bgIds.length} full-canvas background shape(s) — open fabric restored.`, 'ok');
+    } else {
+      this.onLog('No full-canvas white background layers detected. Click any shape eye icon 👁 in Layers to hide manually.', 'info');
+    }
+    return bgIds.length;
+  }
+
   async openBytes(bytes, fileName) {
     if (!this.initialized) await this.init();
     if (!this.studio) return;
-    this._setOverlay(true, `Opening ${fileName} in ZigZag Studio…`);
+    const isRaster = /\.(png|jpe?g|webp|bmp|gif)$/i.test(fileName);
+    this._setOverlay(true, isRaster && this.autoRemoveBg
+      ? `Removing solid paper background & tracing ${fileName}…`
+      : `Opening ${fileName} in ZigZag Studio…`);
     await new Promise((r) => setTimeout(r, 20));
     try {
-      this.studio.open(bytes, fileName);
+      let loadBytes = bytes;
+      let loadName = fileName;
+      let strippedBg = false;
+      if (isRaster && this.autoRemoveBg) {
+        const res = await this._stripSolidBackgroundFromImage(bytes, fileName);
+        loadBytes = res.bytes;
+        loadName = res.fileName;
+        strippedBg = res.stripped;
+      }
+
+      this.studio.open(loadBytes, loadName);
+      // Preserve real file base name in document settings
+      const cleanTitle = fileName.replace(/\.[a-z0-9]+$/i, '');
+      try { this.studio.set_settings(JSON.stringify({ name: cleanTitle, remove_overlaps: true, group_colors: true })); } catch {}
+
+      let spacedCount = 0;
+      if (isRaster && this.autoCommercialDensity) {
+        spacedCount = this._applyCommercialDensity(0.42);
+      }
+
       this.selected = [];
       this.penPoints = [];
       this._syncFromWasm(true);
       this.fitToHoop();
-      this.onLog(`Opened ${fileName} in ZigZag Web Editor (${this.shapes.length} editable shapes, ${(this.plan?.stitches || 0).toLocaleString()} stitches).`, 'ok');
+      this.onLog(
+        `Opened ${fileName} (${this.shapes.length} shapes, ${(this.plan?.stitches || 0).toLocaleString()} stitches${strippedBg ? ', solid BG removed' : ''}${spacedCount ? `, ${spacedCount} fills tuned to 0.42 mm commercial spacing` : ''}).`,
+        'ok'
+      );
     } catch (err) {
       this.onLog(`ZigZag could not open ${fileName}: ${err.message}`, 'err');
     } finally {
@@ -435,8 +647,14 @@ export class ZigZagWebEditor {
     try {
       const r = await fetch(targetUrl);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const bytes = new Uint8Array(await r.arrayBuffer());
-      this.studio.open(bytes, loadName);
+      let bytes = new Uint8Array(await r.arrayBuffer());
+      let cleanName = loadName;
+      if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'].includes(ext) && this.autoRemoveBg) {
+        const res = await this._stripSolidBackgroundFromImage(bytes, loadName);
+        bytes = res.bytes;
+        cleanName = res.fileName;
+      }
+      this.studio.open(bytes, cleanName);
       if (job.options?.hoop) {
         const m = String(job.options.hoop).match(/(\d+)\s*[x×]\s*(\d+)/i);
         if (m) {
@@ -446,11 +664,15 @@ export class ZigZagWebEditor {
       if (job.options?.fabric) {
         try { this.studio.set_settings(JSON.stringify({ fabric: job.options.fabric })); } catch {}
       }
+      try { this.studio.set_settings(JSON.stringify({ name: job.baseName || 'design', remove_overlaps: true, group_colors: true })); } catch {}
+      if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'].includes(ext) && this.autoCommercialDensity) {
+        this._applyCommercialDensity(0.42);
+      }
       this.lastLoadedJobId = job.jobId;
       this.selected = [];
       this._syncFromWasm(true);
       this.fitToHoop();
-      this.onLog(`Loaded ${loadName} into ZigZag Editor (${this.shapes.length} editable shapes).`, 'ok');
+      this.onLog(`Loaded ${cleanName} into ZigZag Editor (${this.shapes.length} editable shapes).`, 'ok');
     } catch (err) {
       this.onLog(`Could not load job into ZigZag Editor: ${err.message}`, 'err');
     } finally {
@@ -555,22 +777,84 @@ export class ZigZagWebEditor {
 
       const job = data.result;
       this.lastLoadedJobId = job.jobId;
+      this.lastSavedJob = job;
       this.onSavedToStudio(job);
       this.onLog(
         `Saved & optimized ${job.files.dstName} (${job.stats.stitches.toLocaleString()} stitches, DST Quality ${job.dstQuality?.score}/10) — synced to 3D Studio, Merch & Runway!`,
         'ok'
       );
 
-      // Trigger clean optimized DST download immediately
-      const a = document.createElement('a');
-      a.href = `${job.files.dst}?download=1`;
-      a.download = job.files.dstName;
-      a.click();
+      // Show built-in True-Color DST Verification & Download Modal with exact color stops + format chooser
+      this._renderExportModal(job);
     } catch (err) {
       this.onLog(`Save/Optimize error: ${err.message}`, 'err');
     } finally {
       this._setOverlay(false);
     }
+  }
+
+  _renderExportModal(job) {
+    const modal = this.root.querySelector('#zzExportModal');
+    if (!modal || !job) return;
+    const q = job.dstQuality || {};
+    const cols = job.stats?.colors || [];
+    const scoreClass = q.score >= 8.5 ? 'ok' : (q.score >= 7.0 ? 'warn' : 'err');
+    modal.classList.remove('hidden');
+    modal.innerHTML = `
+      <div class="zz-exp-card">
+        <div class="zz-pop-head">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>✓ Export Ready &amp; Synced to Mockups</strong>
+            <span class="zz-issue-pill ${scoreClass}">DST Quality ${q.score ?? '—'} / 10 · ${q.grade || 'Verified'}</span>
+          </div>
+          <button type="button" class="zz-btn" id="zzCloseExpModal">✕ Close</button>
+        </div>
+
+        <div class="zz-exp-grid">
+          <div class="zz-exp-preview">
+            <img src="${job.files.preview}" alt="True-color embroidery stitch preview" />
+            <div class="zz-exp-kpis">
+              <span><b>${(q.stitchCount || job.stats?.stitches || 0).toLocaleString()}</b> stitches</span>
+              <span><b>${q.widthMm || 0}×${q.heightMm || 0}</b> mm</span>
+              <span><b>${q.under05Pct ?? 0}%</b> micro (&lt;0.5mm)</span>
+              <span><b>${q.denseCellsPct ?? 0}%</b> dense (peak ${q.peakDensityPerMm2 ?? 0} st/mm²)</span>
+              <span><b>${cols.length}</b> stops · ~${job.stats?.estMinutes || 1} min</span>
+            </div>
+          </div>
+
+          <div class="zz-exp-right">
+            <div class="zz-color-explainer">
+              <strong>ℹ Why do online DST checkers (like EmbroidAI) show random colors?</strong>
+              <p>Standard Tajima <code>.DST</code> files store <b>stitch moves &amp; stop breaks only</b> (no native RGB palette), so DST-only web viewers paint Stop 1 green, Stop 2 red, Stop 3 blue, etc. Your <b>exact colors are preserved</b> in <code>.PES</code> / <code>.JEF</code> / <code>.VP3</code>, in the <code>.EDR</code> + <code>.INF</code> + Thread Chart inside the <b>DST Color Pack ZIP</b>, and as Extended <code>TC:</code> headers inside <code>.DST</code>.</p>
+            </div>
+
+            <div class="zz-exp-stops">
+              ${cols.map((c) => `
+                <div class="zz-exp-stop-row">
+                  <span class="zz-mono">#${String(c.index).padStart(2, '0')}</span>
+                  <span class="zz-dot" style="background:${c.hex};"></span>
+                  <span class="zz-layer-name">${c.name}</span>
+                  <span class="muted">${c.madeira}</span>
+                  <span class="zz-mono">${(c.stitches || 0).toLocaleString()} st</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="zz-exp-actions">
+              ${job.files.colorPackZip ? `<a class="zz-btn zz-btn-primary" href="${job.files.colorPackZip}?download=1" download="${job.files.colorPackZipName}">🎨 Download DST + Color Pack (.ZIP)</a>` : ''}
+              ${job.files.pes ? `<a class="zz-btn zz-btn-accent" href="${job.files.pes}?download=1" download="${job.files.pesName}">🧵 True-Color .PES</a>` : ''}
+              <a class="zz-btn" href="${job.files.dst}?download=1" download="${job.files.dstName}">⬇ Machine .DST</a>
+              ${job.files.jef ? `<a class="zz-btn" href="${job.files.jef}?download=1" download="${job.files.jefName}">⬇ .JEF</a>` : ''}
+              ${job.files.vp3 ? `<a class="zz-btn" href="${job.files.vp3}?download=1" download="${job.files.vp3Name}">⬇ .VP3</a>` : ''}
+              ${job.files.chart ? `<a class="zz-btn" href="${job.files.chart}?download=1" download="${job.files.chartName}">📄 Thread Chart</a>` : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    modal.querySelector('#zzCloseExpModal')?.addEventListener('click', () => {
+      modal.classList.add('hidden');
+    });
   }
 
   _renderTransparentPreviewPng(size = 1024) {
@@ -1013,6 +1297,10 @@ export class ZigZagWebEditor {
           <label class="check-item"><input type="checkbox" id="zzDocOverlaps"${this.settings.remove_overlaps ? ' checked' : ''} /><span>Remove Overlaps</span></label>
           <label class="check-item"><input type="checkbox" id="zzDocGroupColors"${this.settings.group_colors ? ' checked' : ''} /><span>Group Colors</span></label>
         </div>
+        <div class="zz-btn-row" style="margin-top:8px;">
+          <button type="button" class="zz-btn" id="zzStripBgShapesBtn" title="Hide any full-canvas white background layer">🧹 Strip White BG</button>
+          <button type="button" class="zz-btn" id="zzCommDensityBtn" title="Set all dense fills to commercial 0.42 mm spacing">⚙ 0.42mm Density</button>
+        </div>
       </div>
     `;
 
@@ -1160,6 +1448,12 @@ export class ZigZagWebEditor {
     });
     panel.querySelector('#zzDocOverlaps')?.addEventListener('change', (e) => setDoc({ remove_overlaps: e.target.checked }));
     panel.querySelector('#zzDocGroupColors')?.addEventListener('change', (e) => setDoc({ group_colors: e.target.checked }));
+    panel.querySelector('#zzStripBgShapesBtn')?.addEventListener('click', () => this._stripBackgroundShapes());
+    panel.querySelector('#zzCommDensityBtn')?.addEventListener('click', () => {
+      const n = this._applyCommercialDensity(0.42);
+      this._syncFromWasm();
+      this.onLog(n ? `Tuned ${n} fill shape(s) to commercial 0.42 mm spacing.` : 'All fill shapes already have >= 0.42 mm spacing.', 'ok');
+    });
   }
 
   // ==================== CANVAS COORDINATES & DIRECT MANIPULATION ====================
@@ -1193,6 +1487,10 @@ export class ZigZagWebEditor {
     const cx = canvas.clientWidth * 0.5 + this.panX;
     const cy = canvas.clientHeight * 0.5 + this.panY;
     return [cx + mx * this.pxPerMm, cy + my * this.pxPerMm];
+  }
+
+  _shapeBounds(i) {
+    return this.shapes[i]?.bounds || null;
   }
 
   _selectedBounds() {
