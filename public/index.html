@@ -146,14 +146,23 @@
 
               <div class="check-row">
                 <label class="check-item">
-                  <input type="checkbox" id="removeBg" />
-                  <span>Auto Remove Solid Background</span>
+                  <input type="checkbox" id="removeBg" checked />
+                  <span>Remove Outer Background</span>
                 </label>
                 <label class="check-item">
                   <input type="checkbox" id="activeRaster" checked disabled />
                   <span>Photos / PNG</span>
                 </label>
               </div>
+
+              <label class="field" style="margin-bottom:10px;">
+                <span>Internal White / Enclosed Parts</span>
+                <select id="internalWhiteMode">
+                  <option value="stitch" selected>Stitch Internal White as Thread (Eyes, Face, Fill)</option>
+                  <option value="open">Leave Internal White Open (Fabric Shows Through)</option>
+                  <option value="raw">Engine Auto (No Masking)</option>
+                </select>
+              </label>
 
               <div class="slider-field">
                 <div class="slider-top">
@@ -222,6 +231,7 @@
               </div>
 
               <div class="check-grid">
+                <label class="check-item" title="Eliminates <0.5mm micro-stitches, enforces safe 0.40mm commercial density, and embeds Tajima TC: RGB colors"><input type="checkbox" id="commercialOptimize" checked /><span>Commercial DST Fix (9+/10)</span></label>
                 <label class="check-item"><input type="checkbox" id="hatMode" /><span>Cap / Hat Order</span></label>
                 <label class="check-item"><input type="checkbox" id="keepOverlaps" /><span>Keep Overlaps</span></label>
                 <label class="check-item"><input type="checkbox" id="overSewn" /><span>Fewer Trims (Over-sewn)</span></label>
@@ -270,7 +280,7 @@
                   </label>
                   <label class="field">
                     <span>Min Stitch Filter (mm)</span>
-                    <input type="number" id="minStitch" step="0.1" min="0.1" max="1.0" value="0.4" />
+                    <input type="number" id="minStitch" step="0.1" min="0.1" max="1.0" value="0.6" />
                   </label>
                   <label class="field">
                     <span>Lock Stitches</span>
@@ -316,6 +326,7 @@
                   <div class="seg-toggle">
                     <button type="button" class="seg-btn" id="modeOriginalBtn">Original</button>
                     <button type="button" class="seg-btn active" id="modeEmbroideryBtn">Embroidery</button>
+                    <button type="button" class="seg-btn" id="modePartsBtn">✂ Edit Parts</button>
                   </div>
                 </div>
               </div>
@@ -332,22 +343,53 @@
                   <span class="crop-mark br"></span>
                   <img id="previewImg" alt="Preview" />
                   <canvas id="preparedCanvas" class="hidden"></canvas>
+                  <canvas id="partsCanvas" class="hidden" title="Click any part to toggle Stitched Thread vs Open Fabric"></canvas>
                 </div>
+                <div id="partsHoverTip" class="parts-hover-tip hidden"></div>
                 <div class="converting-overlay hidden" id="convertingOverlay">
                   <div class="glow-spinner"></div>
                   <div id="convertingText">Digitizing stitches…</div>
                 </div>
               </div>
 
+              <!-- Interactive Post-Generation Internal Parts & Thread Selector -->
+              <div id="partsEditorPanel" class="parts-editor-panel hidden">
+                <div class="parts-bar">
+                  <div class="parts-bar-title">
+                    <strong>✂ Manual Internal Parts &amp; Thread Selector</strong>
+                    <span class="muted">Click any part on the preview (or below) to switch between <b>🧵 Stitched Thread</b> and <b>✂ Open Fabric (No Thread)</b>, or remap its thread color.</span>
+                  </div>
+                  <div class="parts-bar-actions">
+                    <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" id="partsStitchWhiteBtn">🧵 Stitch All Internal</button>
+                    <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" id="partsOpenWhiteBtn">✂ Open Internal White</button>
+                    <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" id="partsResetBtn">↺ Reset</button>
+                    <button type="button" class="btn-glow-purple" style="padding:6px 14px; font-size:12px;" id="partsRebuildBtn">⚡ Apply &amp; Rebuild Clean DST</button>
+                  </div>
+                </div>
+                <div class="parts-grid">
+                  <div class="parts-col">
+                    <div class="parts-col-head">Thread Color Groups (Click Swatch to Recolor)</div>
+                    <div id="partsColorGroups" class="parts-list"></div>
+                  </div>
+                  <div class="parts-col">
+                    <div class="parts-col-head">Individual Parts (<span id="partsCountSummary">0</span>)</div>
+                    <div id="partsRegionList" class="parts-list"></div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Download Action Row -->
               <div class="action-row">
-                <a id="dlDst" class="act-btn act-primary disabled" download>⬇ Download DST</a>
+                <a id="dlDst" class="act-btn act-primary disabled" download title="Commercial Tajima .DST with clean stitch lengths & embedded TC: thread colors">⬇ Download DST</a>
+                <a id="dlPes" class="act-btn act-teal disabled" download title="Brother/BabyLock .PES with full native RGB thread colors embedded">🎨 PES (True Colors)</a>
+                <a id="dlColorPack" class="act-btn disabled" download title="ZIP containing clean .DST + .EDR (Wilcom/Embird) + .INF (Tajima/Bernina) + .PES + Thread Chart">🧵 DST + Color Pack</a>
                 <a id="dlAllZip" class="act-btn disabled" download>📦 All Formats ZIP</a>
                 <a id="dlSizesZip" class="act-btn hidden" download>📐 Multi-Size DST</a>
                 <a id="dlSvg" class="act-btn disabled" download>✎ Traced SVG</a>
                 <a id="openWorksheet" class="act-btn disabled" target="_blank">▤ Worksheet</a>
-                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>◈ Open Mockup Studio (3D &amp; 50+ Merch)</button>
-                <button type="button" id="openStudioBtn" class="act-btn act-teal" disabled>↗ Open in ZigZag Studio</button>
+                <button type="button" id="editPartsQuickBtn" class="act-btn" disabled>✂ Edit Internal Parts</button>
+                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>◈ Mockup Studio</button>
+                <button type="button" id="openStudioBtn" class="act-btn act-teal" disabled>↗ ZigZag Studio</button>
               </div>
             </div>
 
@@ -388,14 +430,23 @@
 
                 <!-- Color Palette + Mini Thumb -->
                 <div class="palette-col">
-                  <div class="stats-title">Color Palette</div>
+                  <div class="stats-title">True Thread Palette</div>
                   <div class="palette-body">
                     <div class="swatches" id="colorSwatches">
                       <span class="muted">Awaiting conversion…</span>
                     </div>
                     <img id="miniThumb" class="mini-thumb hidden" alt="" />
                   </div>
+                  <div class="muted" id="colorFormatNote" style="margin-top:6px; font-size:10.5px; line-height:1.35;">
+                    DST embeds <code>TC:</code> colors + exports <code>.EDR</code>/<code>.INF</code> &amp; native-color <code>.PES</code>.
+                  </div>
                 </div>
+              </div>
+
+              <!-- Built-in Commercial DST Quality Report Strip -->
+              <div id="dstQualityBar" class="dst-quality-bar hidden">
+                <div class="dq-score ok" id="dqScoreBadge">9.5 / 10 · Production Ready</div>
+                <div class="dq-metrics" id="dqMetricsRow"></div>
               </div>
             </div>
 

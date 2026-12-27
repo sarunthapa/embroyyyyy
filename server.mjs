@@ -5,6 +5,15 @@ import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import {
+  optimizeDst,
+  analyzeDstQuality,
+  matchCommercialThread,
+  writeEdr,
+  writeInf,
+  buildColorChartTxt,
+  createZipBuffer,
+} from './server/dstTools.mjs';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -45,6 +54,9 @@ const MIME = {
   '.jef': 'application/octet-stream',
   '.exp': 'application/octet-stream',
   '.vp3': 'application/octet-stream',
+  '.edr': 'application/octet-stream',
+  '.inf': 'application/octet-stream',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 function sendJson(res, status, data) {
@@ -235,14 +247,20 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
   if (opts.keepOverlaps) args.push('--keep-overlaps');
   if (limitsPath) args.push('--limits', limitsPath);
 
-  if (opts.minStitch !== '' && opts.minStitch != null) {
-    const ms = Number(opts.minStitch);
-    if (!Number.isNaN(ms) && ms >= 0.1 && ms <= 1.0) {
-      args.push('--min-stitch', String(ms));
-    }
+  const commercialOpt = opts.commercialOptimize !== false;
+
+  const effectiveMinStitch = (opts.minStitch !== '' && opts.minStitch != null)
+    ? Number(opts.minStitch)
+    : (commercialOpt ? 0.6 : null);
+  if (effectiveMinStitch != null && !Number.isNaN(effectiveMinStitch) && effectiveMinStitch >= 0.1 && effectiveMinStitch <= 1.0) {
+    args.push('--min-stitch', String(effectiveMinStitch));
   }
-  if (opts.lock && /^(none|(back|triangle):\d+(\.\d+)?:\d+)$/i.test(String(opts.lock).trim())) {
-    args.push('--lock', String(opts.lock).trim());
+
+  const effectiveLock = (opts.lock && /^(none|(back|triangle):\d+(\.\d+)?:\d+)$/i.test(String(opts.lock).trim()))
+    ? String(opts.lock).trim()
+    : (commercialOpt ? 'triangle:0.6:3' : '');
+  if (effectiveLock) {
+    args.push('--lock', effectiveLock);
   }
 
   const setTokens = [];
@@ -263,15 +281,25 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
   if (opts.pullComp !== '' && opts.pullComp != null) {
     const v = Number(opts.pullComp);
     if (!Number.isNaN(v) && v >= 0 && v <= 1.5) setTokens.push(`pc=${v}`);
+  } else if (commercialOpt) {
+    setTokens.push('pc=0.2');
   }
+
   if (opts.spacing !== '' && opts.spacing != null) {
     const v = Number(opts.spacing);
     if (!Number.isNaN(v) && v >= 0.2 && v <= 1.5) setTokens.push(`s=${v}`);
+  } else if (commercialOpt) {
+    // Commercial 0.42 mm safe density prevents ZigZag's 0.25 mm hobby default from puckering/cutting fabric
+    setTokens.push('s=0.42');
   }
+
   if (opts.maxStitch !== '' && opts.maxStitch != null) {
     const v = Number(opts.maxStitch);
     if (!Number.isNaN(v) && v >= 1 && v <= 12) setTokens.push(`l=${v}`);
+  } else if (commercialOpt) {
+    setTokens.push('l=3.8');
   }
+
   if (opts.fillAngle !== '' && opts.fillAngle != null) {
     const v = Number(opts.fillAngle);
     if (!Number.isNaN(v) && v >= 0 && v <= 360) setTokens.push(`a=${v}`);
@@ -294,9 +322,13 @@ function buildConvertArgs(inputPath, opts, limitsPath) {
   }
   if (opts.fillUnderlay && /^(walk\+rows|walk|rows|none)$/.test(opts.fillUnderlay)) {
     setTokens.push(`fu=${opts.fillUnderlay}`);
+  } else if (commercialOpt && opts.underlay !== false) {
+    setTokens.push('fu=walk');
   }
   if (opts.satinUnderlay && /^(center\+contour\+zigzag|center\+contour|center|contour|zigzag|none)$/.test(opts.satinUnderlay)) {
     setTokens.push(`ul=${opts.satinUnderlay}`);
+  } else if (commercialOpt && opts.underlay !== false) {
+    setTokens.push('ul=center');
   }
   if (opts.underlay === false) {
     setTokens.push('u=0');
@@ -871,18 +903,30 @@ const server = http.createServer(async (req, res) => {
       const limitsPath = writeLimitsFile(jobDir, shopLimits);
 
       const dstFile = `${baseName}.dst`;
+      const pesFile = `${baseName}.pes`;
+      const jefFile = `${baseName}.jef`;
+      const vp3File = `${baseName}.vp3`;
+      const expFile = `${baseName}.exp`;
+      const edrFile = `${baseName}.edr`;
+      const infFile = `${baseName}.inf`;
+      const chartFile = `${baseName}_thread_chart.txt`;
       const previewFile = 'preview.png';
       const worksheetFile = 'worksheet.html';
       const svgFile = `${baseName}.svg`;
+      const colorPackZipFile = `${baseName}_dst_color_pack.zip`;
       const allZipFile = `${baseName}_all_formats.zip`;
       const sizesZipFile = `${baseName}_multi_sizes_dst.zip`;
 
       const baseArgs = buildConvertArgs(inputPath, options, limitsPath);
 
-      // 1. Primary conversion: DST + Preview PNG + Worksheet HTML + Traced SVG
+      // 1. Single fast pass: DST + true-color machine formats (PES, JEF, VP3, EXP) + Preview + Worksheet + SVG
       const primaryArgs = [
         ...baseArgs,
         '-o', path.join(jobDir, dstFile),
+        '-o', path.join(jobDir, pesFile),
+        '-o', path.join(jobDir, jefFile),
+        '-o', path.join(jobDir, vp3File),
+        '-o', path.join(jobDir, expFile),
         '-o', path.join(jobDir, previewFile),
         '-o', path.join(jobDir, worksheetFile),
         '-o', path.join(jobDir, svgFile),
@@ -895,15 +939,90 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      // 2. All-formats ZIP + Multi-size DST ZIP + Info + Quality Check in parallel
-      const tasks = [];
+      // 2. Extract TRUE RGB thread colors directly from ZigZag digitizing log (NOT fake hardcoded .dst fallback!)
+      const convertLog = (primaryRes.stdout || primaryRes.stderr || '').trim();
+      const digitizedStats = parseInfoText(convertLog, options.spm || 800);
+      let trueColors = (digitizedStats.colors || []).map((c) => {
+        const matched = matchCommercialThread(c.hex);
+        return {
+          index: c.index,
+          hex: matched.hex,
+          stitches: c.stitches,
+          name: matched.name,
+          madeira: matched.madeira,
+          brother: matched.brother,
+        };
+      });
 
-      if (options.generateAllZip !== false) {
-        tasks.push(runZigZag([...baseArgs, '--all', '-o', path.join(jobDir, allZipFile)], jobDir));
-      } else {
-        tasks.push(Promise.resolve({ ok: false }));
+      // Fallback to PES info if convertLog had no color lines (e.g., direct machine file input)
+      if (trueColors.length === 0 && fs.existsSync(path.join(jobDir, pesFile))) {
+        const pesInfo = await runZigZag(['info', path.join(jobDir, pesFile)], jobDir);
+        const pesStats = parseInfoText(pesInfo.stdout || '', options.spm || 800);
+        trueColors = (pesStats.colors || []).map((c) => {
+          const matched = matchCommercialThread(c.hex);
+          return {
+            index: c.index,
+            hex: matched.hex,
+            stitches: c.stitches,
+            name: matched.name,
+            madeira: matched.madeira,
+            brother: matched.brother,
+          };
+        });
       }
 
+      // 3. Commercial DST Optimization: fix LA: design name, embed TC: RGB colors, eliminate micro-stitches & over-density
+      const dstPath = path.join(jobDir, dstFile);
+      let dstOptimization = { removedMicro: 0, removedDense: 0 };
+      let dstQuality = null;
+      if (fs.existsSync(dstPath)) {
+        const rawDst = fs.readFileSync(dstPath);
+        const commercialOpt = options.commercialOptimize !== false;
+        const minStitchMm = (options.minStitch !== '' && options.minStitch != null)
+          ? Math.max(0.4, Number(options.minStitch))
+          : 0.6;
+        const optRes = optimizeDst(rawDst, {
+          name: baseName,
+          colors: trueColors,
+          minStitchMm,
+          cleanMicroStitches: commercialOpt,
+          guardDensity: commercialOpt,
+        });
+        fs.writeFileSync(dstPath, optRes.buffer);
+        dstOptimization = { removedMicro: optRes.removedMicro, removedDense: optRes.removedDense };
+        dstQuality = analyzeDstQuality(optRes.buffer, trueColors, options.hoop || '100x100');
+      }
+
+      // 4. Write matching color sidecars (.EDR + .INF + Thread Color Chart) and clean ZIP bundles
+      const edrBuf = writeEdr(trueColors);
+      const infBuf = writeInf(trueColors);
+      const chartTxt = buildColorChartTxt(baseName, trueColors, dstQuality);
+      fs.writeFileSync(path.join(jobDir, edrFile), edrBuf);
+      fs.writeFileSync(path.join(jobDir, infFile), infBuf);
+      fs.writeFileSync(path.join(jobDir, chartFile), chartTxt, 'utf8');
+
+      // DST + Color Pack ZIP (optimized .dst + .edr + .inf + .pes + thread color chart)
+      const colorPackEntries = [];
+      for (const f of [dstFile, edrFile, infFile, pesFile, chartFile]) {
+        const p = path.join(jobDir, f);
+        if (fs.existsSync(p)) colorPackEntries.push({ name: f, data: fs.readFileSync(p) });
+      }
+      fs.writeFileSync(path.join(jobDir, colorPackZipFile), createZipBuffer(colorPackEntries));
+
+      // All-Formats ZIP using our OPTIMIZED .dst + true-color formats + sidecars + worksheet + preview
+      let hasAllZip = false;
+      if (options.generateAllZip !== false) {
+        const allEntries = [];
+        for (const f of [dstFile, edrFile, infFile, pesFile, jefFile, vp3File, expFile, svgFile, chartFile, worksheetFile, previewFile]) {
+          const p = path.join(jobDir, f);
+          if (fs.existsSync(p)) allEntries.push({ name: f, data: fs.readFileSync(p) });
+        }
+        fs.writeFileSync(path.join(jobDir, allZipFile), createZipBuffer(allEntries));
+        hasAllZip = true;
+      }
+
+      // 5. Optional Multi-size DST ZIP + Info & Quality Check on the optimized DST in parallel
+      const tasks = [];
       const multiSizes = String(options.multiSizes || '').trim();
       if (multiSizes && /^[\dx,]+$/i.test(multiSizes)) {
         tasks.push(runZigZag([...baseArgs, '--sizes', multiSizes, '--size-format', 'dst', '-o', path.join(jobDir, sizesZipFile)], jobDir));
@@ -911,25 +1030,34 @@ const server = http.createServer(async (req, res) => {
         tasks.push(Promise.resolve({ ok: false }));
       }
 
-      tasks.push(runZigZag(['info', path.join(jobDir, dstFile)], jobDir));
+      tasks.push(runZigZag(['info', dstPath], jobDir));
 
       const checkArgs = ['check'];
       if (limitsPath) checkArgs.push('--limits', limitsPath);
-      checkArgs.push(path.join(jobDir, dstFile));
+      checkArgs.push(dstPath);
       tasks.push(runZigZag(checkArgs, jobDir));
 
-      const [allRes, sizeRes, infoRes, checkRes] = await Promise.all(tasks);
+      const [sizeRes, infoRes, checkRes] = await Promise.all(tasks);
 
-      const hasAllZip = allRes.ok && fs.existsSync(path.join(jobDir, allZipFile));
       const hasSizesZip = sizeRes.ok && fs.existsSync(path.join(jobDir, sizesZipFile));
       const infoText = (infoRes.stdout || infoRes.stderr || '').trim();
       const checkText = (checkRes.stdout || checkRes.stderr || '').trim();
-      const stats = parseInfoText(infoText, options.spm || 800);
+      const parsedDstStats = parseInfoText(infoText, options.spm || 800);
 
-      const dstSizeBytes = fs.existsSync(path.join(jobDir, dstFile))
-        ? fs.statSync(path.join(jobDir, dstFile)).size
-        : 0;
+      // Build unified stats combining exact optimized DST metrics with TRUE RGB commercial thread colors
+      const stats = {
+        ...parsedDstStats,
+        stitches: dstQuality ? dstQuality.stitchCount : parsedDstStats.stitches,
+        widthMm: dstQuality ? dstQuality.widthMm : parsedDstStats.widthMm,
+        heightMm: dstQuality ? dstQuality.heightMm : parsedDstStats.heightMm,
+        trims: digitizedStats.trims ?? parsedDstStats.trims,
+        colorCount: trueColors.length || parsedDstStats.colorCount,
+        colors: trueColors.length > 0 ? trueColors : parsedDstStats.colors.map((c) => ({ ...c, ...matchCommercialThread(c.hex) })),
+      };
+      const speed = Math.max(300, Math.min(1500, Number(options.spm) || 800));
+      stats.estMinutes = Math.max(1, Math.round(((stats.stitches / speed) * 60 + Math.max(0, stats.colorCount - 1) * 8 + (stats.trims || 0) * 2.5) / 60));
 
+      const dstSizeBytes = fs.existsSync(dstPath) ? fs.statSync(dstPath).size : 0;
       const durationSec = Number(((Date.now() - t0) / 1000).toFixed(2));
 
       const meta = {
@@ -941,14 +1069,30 @@ const server = http.createServer(async (req, res) => {
         options,
         dstSizeBytes,
         stats,
+        dstQuality,
+        dstOptimization,
         infoText,
-        checkPassed: checkRes.ok,
+        checkPassed: checkRes.ok && (!dstQuality || dstQuality.score >= 7.5),
         checkText,
-        convertLog: (primaryRes.stdout || primaryRes.stderr || '').trim(),
+        convertLog,
         files: {
           input: `/outputs/${jobId}/${inputFile}`,
           dst: `/outputs/${jobId}/${dstFile}`,
           dstName: dstFile,
+          pes: fs.existsSync(path.join(jobDir, pesFile)) ? `/outputs/${jobId}/${pesFile}` : null,
+          pesName: pesFile,
+          jef: fs.existsSync(path.join(jobDir, jefFile)) ? `/outputs/${jobId}/${jefFile}` : null,
+          jefName: jefFile,
+          vp3: fs.existsSync(path.join(jobDir, vp3File)) ? `/outputs/${jobId}/${vp3File}` : null,
+          vp3Name: vp3File,
+          edr: `/outputs/${jobId}/${edrFile}`,
+          edrName: edrFile,
+          inf: `/outputs/${jobId}/${infFile}`,
+          infName: infFile,
+          chart: `/outputs/${jobId}/${chartFile}`,
+          chartName: chartFile,
+          colorPackZip: `/outputs/${jobId}/${colorPackZipFile}`,
+          colorPackZipName: colorPackZipFile,
           preview: `/outputs/${jobId}/${previewFile}`,
           worksheet: `/outputs/${jobId}/${worksheetFile}`,
           svg: fs.existsSync(path.join(jobDir, svgFile)) ? `/outputs/${jobId}/${svgFile}` : null,

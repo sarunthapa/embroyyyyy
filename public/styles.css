@@ -624,3 +624,203 @@ body {
 }
 
 .hidden { display: none !important; }
+
+/* ==================== INTERACTIVE INTERNAL PARTS & THREAD SELECTOR ==================== */
+#partsCanvas {
+  cursor: crosshair;
+  image-rendering: auto;
+}
+.parts-hover-tip {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 8;
+  background: rgba(11, 13, 24, 0.92);
+  border: 1px solid rgba(168, 85, 247, 0.55);
+  color: #f3e8ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.parts-editor-panel {
+  margin-bottom: 14px;
+  background: rgba(12, 15, 29, 0.92);
+  border: 1px solid rgba(168, 85, 247, 0.36);
+  border-radius: 14px;
+  padding: 13px 14px;
+}
+.parts-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.parts-bar-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: #eef0ff;
+}
+.parts-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.parts-grid {
+  display: grid;
+  grid-template-columns: 0.95fr 1.15fr;
+  gap: 12px;
+}
+@media (max-width: 780px) {
+  .parts-grid { grid-template-columns: 1fr; }
+}
+.parts-col-head {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #c4b5fd;
+  margin-bottom: 7px;
+}
+.parts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.part-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(20, 24, 43, 0.88);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  font-size: 12px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.part-row:hover {
+  border-color: #38bdf8;
+  background: rgba(30, 36, 64, 0.95);
+}
+.part-row.is-open {
+  opacity: 0.72;
+  border-style: dashed;
+  border-color: rgba(168, 85, 247, 0.45);
+}
+.part-row.is-internal {
+  border-left: 3px solid #c084fc;
+}
+.part-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.part-color-input {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.part-name {
+  font-weight: 600;
+  color: #eef0ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.part-meta {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.part-toggle-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.part-toggle-pill.stitched {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #86efac;
+}
+.part-toggle-pill.open {
+  background: rgba(168, 85, 247, 0.16);
+  border-color: rgba(168, 85, 247, 0.48);
+  color: #e9d5ff;
+}
+
+/* ==================== COMMERCIAL DST QUALITY REPORT BAR ==================== */
+.dst-quality-bar {
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dq-score {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.dq-score.ok {
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.5);
+  color: #86efac;
+}
+.dq-score.warn {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+}
+.dq-score.critical {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+}
+.dq-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dq-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(11, 13, 24, 0.85);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  color: #dbe1f0;
+}
+.dq-chip.ok { border-color: rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+.dq-chip.warn { border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+.dq-chip.critical { border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }

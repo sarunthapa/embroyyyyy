@@ -1,5 +1,6 @@
 import { Garment3DStudio } from './modules/garment3d/Garment3DStudio.js';
 import { MerchMockupStudio } from './modules/merch/MerchMockupStudio.js';
+import { RegionSegmenter } from './modules/shared/RegionSegmenter.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -10,10 +11,15 @@ const state = {
   fileMeta: new Map(), // file -> { thumbUrl, width, height }
   capabilities: { machines: [], fabrics: [], version: '0.1.28' },
   currentJob: null,
-  previewMode: 'embroidery', // 'original' | 'embroidery'
+  previewMode: 'embroidery', // 'original' | 'embroidery' | 'parts'
   zoom: 1,
   previewImgObj: null,
   studioAvailable: false,
+  segmenter: new RegionSegmenter(),
+  segmentedSourceKey: null,
+  partsDirty: false,
+  hoveredRegionId: -1,
+  selectedRegionId: -1,
 };
 
 const BUILTIN_PRESETS = [
@@ -207,7 +213,11 @@ function addFiles(fileList) {
         state.fileMeta.set(f, { thumbUrl: url, width: img.naturalWidth, height: img.naturalHeight, img });
         if (state.files[0] === f) {
           state.previewImgObj = img;
+          state.segmentedSourceKey = null;
+          state.partsDirty = false;
+          ensureRegionsSegmented(img, `${f.name}:${f.size}`);
           updateOriginalPreview();
+          $('editPartsQuickBtn').disabled = false;
         }
         renderQueue();
       };
@@ -405,10 +415,181 @@ function updateOriginalPreview() {
   }
 }
 
+function ensureRegionsSegmented(imgObj, sourceKey, force = false) {
+  if (!imgObj) return [];
+  const mode = $('internalWhiteMode')?.value || 'stitch';
+  const bgTol = Number($('bgTol')?.value || 28);
+  const maxCols = Number($('maxColors')?.value || 0);
+  const removeOuter = $('removeBg')?.checked !== false;
+  const key = `${sourceKey}|${bgTol}|${maxCols}|${removeOuter}`;
+  if (!force && state.segmentedSourceKey === key && state.segmenter.regions.length > 0) {
+    return state.segmenter.getSortedRegions();
+  }
+  state.segmentedSourceKey = key;
+  state.partsDirty = false;
+  state.hoveredRegionId = -1;
+  state.selectedRegionId = -1;
+  const regions = state.segmenter.analyze(imgObj, {
+    maxDim: 440,
+    bgTolerance: bgTol,
+    maxColors: maxCols,
+    internalWhiteMode: mode === 'open' ? 'open' : 'stitch',
+    removeOuterBg: removeOuter,
+  });
+  renderPartsEditorLists();
+  return regions;
+}
+
+function renderPartsCanvas() {
+  const pc = $('partsCanvas');
+  if (!pc || !state.segmenter.regions.length) return;
+  state.segmenter.renderInteractiveCanvas(pc, {
+    hoveredId: state.hoveredRegionId,
+    selectedId: state.selectedRegionId,
+  });
+  pc.style.transform = `scale(${state.zoom})`;
+}
+
+function renderPartsEditorLists() {
+  const colorBox = $('partsColorGroups');
+  const regBox = $('partsRegionList');
+  const summary = $('partsCountSummary');
+  if (!colorBox || !regBox) return;
+
+  const regions = state.segmenter.getSortedRegions();
+  const stitchedCount = regions.filter((r) => r.stitched).length;
+  const internalCount = regions.filter((r) => r.kind === 'internal-white').length;
+  if (summary) {
+    summary.textContent = `${stitchedCount}/${regions.length} stitched · ${internalCount} internal`;
+  }
+
+  // 1. Thread Color Groups
+  colorBox.innerHTML = '';
+  const groups = state.segmenter.getColorGroups();
+  for (const g of groups) {
+    const allStitched = g.stitchedCount === g.regionIds.length;
+    const anyStitched = g.stitchedCount > 0;
+    const row = document.createElement('div');
+    row.className = `part-row${!anyStitched ? ' is-open' : ''}${g.hasInternalWhite ? ' is-internal' : ''}`;
+    row.innerHTML = `
+      <div class="part-left">
+        <input type="color" class="part-color-input" value="${g.hex}" title="Change thread color for this group" />
+        <div style="min-width:0;">
+          <div class="part-name">${g.hex.toUpperCase()}${g.hasInternalWhite ? ' · Internal' : ''}</div>
+          <div class="part-meta">${g.regionIds.length} part(s) · ${g.stitchedCount} stitched</div>
+        </div>
+      </div>
+      <button type="button" class="part-toggle-pill ${anyStitched ? 'stitched' : 'open'}">
+        ${allStitched ? '🧵 Thread' : (anyStitched ? '◐ Mixed' : '✂ Open')}
+      </button>
+    `;
+    row.querySelector('.part-color-input').addEventListener('input', (e) => {
+      state.segmenter.recolorGroup(g.hex, e.target.value);
+      state.partsDirty = true;
+      renderPartsCanvas();
+      renderPartsEditorLists();
+    });
+    row.querySelector('.part-toggle-pill').addEventListener('click', () => {
+      state.segmenter.setColorGroupStitched(g.hex, !anyStitched);
+      state.partsDirty = true;
+      renderPartsCanvas();
+      renderPartsEditorLists();
+    });
+    colorBox.appendChild(row);
+  }
+
+  // 2. Individual Clickable Regions (Internal white parts listed right at the top!)
+  regBox.innerHTML = '';
+  for (const r of regions) {
+    const activeHex = (r.overrideHex || r.hex).toLowerCase();
+    const row = document.createElement('div');
+    row.className = `part-row${!r.stitched ? ' is-open' : ''}${r.kind === 'internal-white' ? ' is-internal' : ''}`;
+    row.innerHTML = `
+      <div class="part-left">
+        <input type="color" class="part-color-input" value="${activeHex}" title="Override thread color for ${r.label}" />
+        <div style="min-width:0;">
+          <div class="part-name">${r.label}</div>
+          <div class="part-meta">${r.areaPct}% area · ${activeHex.toUpperCase()}</div>
+        </div>
+      </div>
+      <button type="button" class="part-toggle-pill ${r.stitched ? 'stitched' : 'open'}">
+        ${r.stitched ? '🧵 Thread' : '✂ Open'}
+      </button>
+    `;
+    row.addEventListener('mouseenter', () => {
+      state.hoveredRegionId = r.id;
+      renderPartsCanvas();
+    });
+    row.addEventListener('mouseleave', () => {
+      if (state.hoveredRegionId === r.id) {
+        state.hoveredRegionId = -1;
+        renderPartsCanvas();
+      }
+    });
+    row.querySelector('.part-color-input').addEventListener('input', (e) => {
+      state.segmenter.setRegionColor(r.id, e.target.value);
+      state.partsDirty = true;
+      renderPartsCanvas();
+      renderPartsEditorLists();
+    });
+    row.querySelector('.part-toggle-pill').addEventListener('click', () => {
+      state.segmenter.toggleRegion(r.id);
+      state.partsDirty = true;
+      renderPartsCanvas();
+      renderPartsEditorLists();
+    });
+    regBox.appendChild(row);
+  }
+}
+
+async function openPartsEditorMode() {
+  // Support editing either currently loaded file OR a previously generated job loaded from History
+  if (!state.previewImgObj && state.currentJob?.files?.input && /\.(png|jpe?g|webp|gif|bmp)$/i.test(state.currentJob.files.input)) {
+    await new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        state.previewImgObj = img;
+        ensureRegionsSegmented(img, state.currentJob.jobId, true);
+        resolve();
+      };
+      img.onerror = resolve;
+      img.src = state.currentJob.files.input;
+    });
+  }
+  if (!state.previewImgObj) {
+    addLog('Upload a PNG/JPG/WebP image first to edit internal parts and thread colors.', 'warn');
+    return;
+  }
+  if (!state.segmenter.regions.length) {
+    ensureRegionsSegmented(state.previewImgObj, state.currentJob?.jobId || 'active', true);
+  }
+  setPreviewMode('parts');
+}
+
 function setPreviewMode(mode) {
   state.previewMode = mode;
   $('modeOriginalBtn').classList.toggle('active', mode === 'original');
   $('modeEmbroideryBtn').classList.toggle('active', mode === 'embroidery');
+  $('modePartsBtn')?.classList.toggle('active', mode === 'parts');
+  $('partsEditorPanel')?.classList.toggle('hidden', mode !== 'parts');
+  if (mode !== 'parts') $('partsHoverTip')?.classList.add('hidden');
+
+  if (mode === 'parts') {
+    if (state.previewImgObj) {
+      $('stageEmpty').classList.add('hidden');
+      $('stageFrame').classList.remove('hidden');
+      $('previewImg').classList.add('hidden');
+      $('preparedCanvas').classList.add('hidden');
+      $('partsCanvas').classList.remove('hidden');
+      renderPartsCanvas();
+      renderPartsEditorLists();
+    }
+    return;
+  }
+
+  $('partsCanvas')?.classList.add('hidden');
+
   if (mode === 'original') {
     if (state.previewImgObj) {
       updateOriginalPreview();
@@ -429,6 +610,47 @@ function setPreviewMode(mode) {
 
 function fileToDataUrl(file) {
   const isRaster = RASTER_EXT.has(getExt(file.name));
+  const internalMode = $('internalWhiteMode')?.value || 'stitch';
+
+  // 1. If user manually selected internal parts / colors in the Parts Editor for the active file, export exact masked PNG!
+  if (isRaster && state.files[0] === file && state.partsDirty && state.segmenter.regions.length > 0) {
+    const maskedUrl = state.segmenter.exportMaskedPngDataUrl(1000);
+    if (maskedUrl) {
+      const base = file.name.replace(/\.[^.]+$/, '');
+      return Promise.resolve({ filename: `${base}.png`, dataUrl: maskedUrl });
+    }
+  }
+
+  // 2. Smart Region Masking when user chose "Stitch Internal White as Thread" or "Leave Internal White Open"
+  if (isRaster && $('enablePreprocess').checked && internalMode !== 'raw') {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const seg = (state.files[0] === file && state.segmenter.regions.length > 0)
+          ? state.segmenter
+          : new RegionSegmenter();
+        if (seg !== state.segmenter || !seg.regions.length) {
+          seg.analyze(img, {
+            maxDim: 440,
+            bgTolerance: Number($('bgTol').value),
+            maxColors: Number($('maxColors').value),
+            internalWhiteMode: internalMode === 'open' ? 'open' : 'stitch',
+            removeOuterBg: $('removeBg').checked,
+          });
+        } else if (!state.partsDirty) {
+          seg.setAllInternalWhite(internalMode !== 'open');
+        }
+        const maskedUrl = seg.exportMaskedPngDataUrl(1000);
+        const base = file.name.replace(/\.[^.]+$/, '');
+        resolve({ filename: `${base}.png`, dataUrl: maskedUrl || processImageToCanvas(img, 1200).toDataURL('image/png') });
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+
   const useProc = isRaster && $('enablePreprocess').checked &&
     ($('removeBg').checked || Number($('maxColors').value) >= 2 || Number($('contrast').value) !== 0);
 
@@ -461,6 +683,7 @@ function collectOptions() {
     hoop: hoopPreset === 'custom' ? $('customHoop').value.trim() : hoopPreset,
     fabric: $('fabric').value,
     fillStyle: $('fillStyle').value,
+    commercialOptimize: $('commercialOptimize') ? $('commercialOptimize').checked : true,
     hat: $('hatMode').checked,
     overSewn: $('overSewn').checked,
     keepOverlaps: $('keepOverlaps').checked,
@@ -538,6 +761,55 @@ async function runConversion() {
   $('convertBtn').disabled = state.files.length === 0;
 }
 
+// Rebuild directly from the interactive Parts Editor (works both for uploaded files AND history jobs!)
+async function rebuildFromPartsEditor() {
+  if (!state.segmenter.regions.length) return;
+  const maskedUrl = state.segmenter.exportMaskedPngDataUrl(1000);
+  if (!maskedUrl) return;
+
+  const baseName = state.files[0]
+    ? state.files[0].name.replace(/\.[^.]+$/, '')
+    : (state.currentJob?.baseName || 'design');
+  const opts = collectOptions();
+  const shopLimits = collectShopLimits();
+
+  $('convertingOverlay').classList.remove('hidden');
+  $('convertingText').textContent = `Re-digitizing selected thread parts for ${baseName}…`;
+  $('convertBtn').disabled = true;
+  if ($('partsRebuildBtn')) $('partsRebuildBtn').disabled = true;
+
+  try {
+    const res = await fetch('/api/convert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: `${baseName}.png`,
+        dataUrl: maskedUrl,
+        options: opts,
+        shopLimits,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      addLog(`Rebuild error: ${data.details || data.error}`, 'err');
+    } else {
+      const job = data.result;
+      showResult(job);
+      const q = job.dstQuality;
+      addLog(
+        `Rebuilt ${job.files.dstName} from selected parts in ${job.durationSec}s — ${job.stats.stitches.toLocaleString()} stitches, ${job.stats.colorCount} colors${q ? `, DST Quality ${q.score}/10 (${q.grade})` : ''}.`,
+        'ok'
+      );
+    }
+  } catch (err) {
+    addLog(`Network error rebuilding from parts: ${err.message}`, 'err');
+  } finally {
+    $('convertingOverlay').classList.add('hidden');
+    $('convertBtn').disabled = state.files.length === 0;
+    if ($('partsRebuildBtn')) $('partsRebuildBtn').disabled = false;
+  }
+}
+
 function showResult(job) {
   state.currentJob = job;
   state.zoom = 1;
@@ -546,6 +818,7 @@ function showResult(job) {
 
   // Downloads
   const enableLink = (el, href, dlName) => {
+    if (!el) return;
     if (href) {
       el.href = `${href}${dlName ? '?download=1' : ''}`;
       if (dlName) el.download = dlName;
@@ -555,6 +828,8 @@ function showResult(job) {
     }
   };
   enableLink($('dlDst'), job.files.dst, job.files.dstName);
+  enableLink($('dlPes'), job.files.pes, job.files.pesName);
+  enableLink($('dlColorPack'), job.files.colorPackZip, job.files.colorPackZipName);
   enableLink($('dlAllZip'), job.files.allZip, job.files.allZipName);
   enableLink($('dlSvg'), job.files.svg, job.files.svgName);
   enableLink($('openWorksheet'), job.files.worksheet, null);
@@ -566,6 +841,9 @@ function showResult(job) {
   }
   $('openStudioBtn').disabled = !state.studioAvailable;
   $('tryOnGarmentBtn').disabled = !job.files.preview;
+  if ($('editPartsQuickBtn')) {
+    $('editPartsQuickBtn').disabled = !(state.previewImgObj || (job.files.input && /\.(png|jpe?g|webp|gif|bmp)$/i.test(job.files.input)));
+  }
   updateMockupDashboard(job);
   if (garment3dStudio && garment3dStudio.initialized) {
     garment3dStudio.setJob(job);
@@ -589,13 +867,34 @@ function showResult(job) {
   qb.title = job.checkPassed ? 'All stitch checks passed' : (job.checkText || 'Check warnings in Logs tab');
 
   $('statFabric').textContent = st.fabric || job.options?.fabric || 'Standard';
-  $('statDensity').textContent = job.options?.spacing ? `${job.options.spacing} mm` : 'Auto';
+  $('statDensity').textContent = job.options?.spacing ? `${job.options.spacing} mm` : (job.options?.commercialOptimize !== false ? '0.42 mm (Safe)' : 'Auto');
   $('statColors').textContent = st.colorCount ?? '—';
   $('statSize').textContent = st.widthMm ? `${st.widthMm} × ${st.heightMm} mm` : '—';
   $('statTrims').textContent = st.trims ?? '—';
   $('statTime').textContent = st.estMinutes ? `~ ${st.estMinutes} min` : '—';
 
-  // Color Palette swatches
+  // Built-in Commercial DST Quality Report Strip
+  const dqBar = $('dstQualityBar');
+  const dq = job.dstQuality;
+  if (dqBar && dq) {
+    dqBar.classList.remove('hidden');
+    const scoreBadge = $('dqScoreBadge');
+    scoreBadge.className = `dq-score ${dq.score >= 8.5 ? 'ok' : (dq.score >= 7.0 ? 'warn' : 'critical')}`;
+    scoreBadge.textContent = `DST Quality ${dq.score} / 10 · ${dq.grade}`;
+
+    const microCls = dq.under05Pct <= 3 ? 'ok' : (dq.under05Pct <= 8 ? 'warn' : 'critical');
+    const densCls = dq.peakDensityPerMm2 <= 4.8 ? 'ok' : (dq.peakDensityPerMm2 <= 6.5 ? 'warn' : 'critical');
+    $('dqMetricsRow').innerHTML = `
+      <span class="dq-chip ${microCls}">Micro &lt;0.5mm: ${dq.under05Pct}% (${dq.under05})</span>
+      <span class="dq-chip ${densCls}">Peak Density: ${dq.peakDensityPerMm2} st/mm² (${dq.denseCellsPct}% dense)</span>
+      <span class="dq-chip">Thread: ${dq.threadLengthM} m</span>
+      <span class="dq-chip ok">Colors: TC: + .EDR + .INF + .PES</span>
+    `;
+  } else if (dqBar) {
+    dqBar.classList.add('hidden');
+  }
+
+  // True Color Palette swatches (with Madeira / Brother thread codes!)
   const swBox = $('colorSwatches');
   swBox.innerHTML = '';
   if (st.colors && st.colors.length > 0) {
@@ -604,7 +903,8 @@ function showResult(job) {
       dot.className = 'swatch';
       dot.style.background = c.hex;
       const share = stitches ? Math.round((c.stitches / stitches) * 100) : 0;
-      dot.title = `Color ${c.index}: ${c.hex} (${c.stitches.toLocaleString()} stitches, ${share}%)`;
+      const threadMeta = c.name ? ` · ${c.name} (${c.madeira} / ${c.brother})` : '';
+      dot.title = `Stop ${c.index}: ${c.hex.toUpperCase()}${threadMeta} — ${c.stitches.toLocaleString()} stitches (${share}%)`;
       swBox.appendChild(dot);
     }
   } else {
@@ -618,9 +918,13 @@ function showResult(job) {
     $('miniThumb').classList.add('hidden');
   }
 
+  const optNote = job.dstOptimization
+    ? `Cleaned micro-stitches: ${job.dstOptimization.removedMicro}, density-smoothed: ${job.dstOptimization.removedDense}`
+    : '';
   $('fullDiagOutput').textContent =
-    `=== FILE: ${job.files.dstName} (${formatBytes(job.dstSizeBytes)}) ===\n\n` +
-    `--- ZIGZAG INFO ---\n${job.infoText || '(none)'}\n\n` +
+    `=== FILE: ${job.files.dstName} (${formatBytes(job.dstSizeBytes)}) ===\n` +
+    (dq ? `=== COMMERCIAL DST QUALITY: ${dq.score}/10 (${dq.grade}) | <0.5mm: ${dq.under05Pct}% | Peak: ${dq.peakDensityPerMm2} st/mm² | ${optNote} ===\n\n` : '\n') +
+    `--- ZIGZAG INFO (WITH EMBEDDED TC: COLORS) ---\n${job.infoText || '(none)'}\n\n` +
     `--- ZIGZAG QUALITY CHECK (${job.checkPassed ? 'PASSED' : 'WARNINGS'}) ---\n${job.checkText || 'No issues detected.'}`;
 }
 
@@ -651,6 +955,10 @@ async function loadHistory() {
       `;
       card.addEventListener('click', (e) => {
         if (e.target.closest('a') || e.target.closest('.del-btn')) return;
+        state.previewImgObj = null;
+        state.segmentedSourceKey = null;
+        state.partsDirty = false;
+        state.segmenter.regions = [];
         showResult(item);
         switchView('converter');
       });
@@ -769,8 +1077,8 @@ $('fileInput').addEventListener('change', (e) => {
 $('clearQueueBtn').addEventListener('click', () => { state.files = []; renderQueue(); });
 $('clearLogBtn').addEventListener('click', () => { $('logList').innerHTML = ''; });
 
-for (const id of ['enablePreprocess', 'removeBg', 'maxColors', 'contrast', 'bgTol']) {
-  $(id).addEventListener('input', () => {
+for (const id of ['enablePreprocess', 'removeBg', 'maxColors', 'contrast', 'bgTol', 'internalWhiteMode']) {
+  $(id)?.addEventListener('input', () => {
     const mc = Number($('maxColors').value);
     $('colorsLabel').textContent = mc < 2 ? 'Off' : `${mc} colors`;
     $('colorsBadge').textContent = mc;
@@ -778,17 +1086,95 @@ for (const id of ['enablePreprocess', 'removeBg', 'maxColors', 'contrast', 'bgTo
     $('contrastBadge').textContent = `${$('contrast').value}%`;
     $('bgTolLabel').textContent = $('bgTol').value;
     $('bgTolBadge').textContent = $('bgTol').value;
+    if (state.previewImgObj) {
+      ensureRegionsSegmented(state.previewImgObj, state.files[0]?.name || state.currentJob?.jobId || 'active', id !== 'internalWhiteMode');
+      if (id === 'internalWhiteMode') {
+        state.segmenter.setAllInternalWhite($('internalWhiteMode').value !== 'open');
+        renderPartsEditorLists();
+      }
+      if (state.previewMode === 'parts') renderPartsCanvas();
+    }
     updateOriginalPreview();
   });
 }
 
 $('modeOriginalBtn').addEventListener('click', () => setPreviewMode('original'));
 $('modeEmbroideryBtn').addEventListener('click', () => setPreviewMode('embroidery'));
+$('modePartsBtn')?.addEventListener('click', () => openPartsEditorMode());
+$('editPartsQuickBtn')?.addEventListener('click', () => openPartsEditorMode());
+
+// Interactive hover & click directly on #partsCanvas to toggle Thread <-> Open Fabric
+const partsCanvasEl = $('partsCanvas');
+if (partsCanvasEl) {
+  const getNormCoords = (e) => {
+    const r = partsCanvasEl.getBoundingClientRect();
+    return {
+      nx: (e.clientX - r.left) / Math.max(1, r.width),
+      ny: (e.clientY - r.top) / Math.max(1, r.height),
+    };
+  };
+  partsCanvasEl.addEventListener('mousemove', (e) => {
+    const { nx, ny } = getNormCoords(e);
+    const reg = state.segmenter.getRegionAt(nx, ny);
+    const tip = $('partsHoverTip');
+    const newId = reg ? reg.id : -1;
+    if (newId !== state.hoveredRegionId) {
+      state.hoveredRegionId = newId;
+      renderPartsCanvas();
+    }
+    if (tip) {
+      if (reg) {
+        tip.textContent = `${reg.label} · ${reg.areaPct}% · ${reg.stitched ? '🧵 Stitched Thread' : '✂ Open Fabric'} (Click to toggle)`;
+        tip.classList.remove('hidden');
+      } else {
+        tip.textContent = 'Outer Background (Open Fabric / Removed)';
+        tip.classList.remove('hidden');
+      }
+    }
+  });
+  partsCanvasEl.addEventListener('mouseleave', () => {
+    state.hoveredRegionId = -1;
+    renderPartsCanvas();
+    $('partsHoverTip')?.classList.add('hidden');
+  });
+  partsCanvasEl.addEventListener('click', (e) => {
+    const { nx, ny } = getNormCoords(e);
+    const reg = state.segmenter.getRegionAt(nx, ny);
+    if (!reg) return;
+    state.segmenter.toggleRegion(reg.id);
+    state.selectedRegionId = reg.id;
+    state.partsDirty = true;
+    renderPartsCanvas();
+    renderPartsEditorLists();
+    addLog(`${reg.label} set to ${reg.stitched ? '🧵 Stitched Thread' : '✂ Open Fabric (No Thread)'}. Click "Apply & Rebuild Clean DST" to regenerate.`, 'info');
+  });
+}
+
+$('partsStitchWhiteBtn')?.addEventListener('click', () => {
+  state.segmenter.setAllInternalWhite(true);
+  state.partsDirty = true;
+  renderPartsCanvas();
+  renderPartsEditorLists();
+});
+$('partsOpenWhiteBtn')?.addEventListener('click', () => {
+  state.segmenter.setAllInternalWhite(false);
+  state.partsDirty = true;
+  renderPartsCanvas();
+  renderPartsEditorLists();
+});
+$('partsResetBtn')?.addEventListener('click', () => {
+  state.segmenter.resetAll($('internalWhiteMode')?.value === 'open' ? 'open' : 'stitch');
+  state.partsDirty = false;
+  renderPartsCanvas();
+  renderPartsEditorLists();
+});
+$('partsRebuildBtn')?.addEventListener('click', () => rebuildFromPartsEditor());
 
 const applyZoom = () => {
   $('zoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
   $('previewImg').style.transform = `scale(${state.zoom})`;
   $('preparedCanvas').style.transform = `scale(${state.zoom})`;
+  if ($('partsCanvas')) $('partsCanvas').style.transform = `scale(${state.zoom})`;
 };
 $('zoomInBtn').addEventListener('click', () => { state.zoom = Math.min(4, state.zoom + 0.25); applyZoom(); });
 $('zoomOutBtn').addEventListener('click', () => { state.zoom = Math.max(0.5, state.zoom - 0.25); applyZoom(); });
