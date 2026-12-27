@@ -64,6 +64,7 @@ function switchView(viewId) {
   if (viewId === 'dashboard') updateMockupDashboard(state.currentJob);
   if (viewId === 'garment3d') openGarment3DStudio();
   if (viewId === 'merch') openMerchStudio();
+  if (viewId === 'runway') syncEmbroideryToRunway(state.currentJob, true);
 }
 
 document.querySelectorAll('[data-view]').forEach((btn) => {
@@ -560,6 +561,7 @@ function showResult(job) {
   if (merchStudio && merchStudio.initialized) {
     merchStudio.setJob(job);
   }
+  syncEmbroideryToRunway(job);
 
   // Radial gauge + Stitch Statistics
   const st = job.stats || {};
@@ -893,3 +895,44 @@ async function openMerchStudio() {
 
 $('tryOnGarmentBtn').addEventListener('click', () => switchView('dashboard'));
 fetchAssetManifest();
+
+// ------------------------------------------------ Section C: Try the Look — Runway Sync
+function syncEmbroideryToRunway(job, ensureLoaded = false) {
+  if (job?.files?.preview) {
+    try {
+      localStorage.setItem('zigzag_active_embroidery', JSON.stringify({
+        preview: job.files.preview,
+        dstName: job.files.dstName,
+        originalName: job.originalName,
+        stats: job.stats || {},
+        updatedAt: Date.now(),
+      }));
+    } catch {}
+    if ($('runwaySyncStatus')) {
+      $('runwaySyncStatus').textContent = `Attached: ${job.files.dstName || job.originalName || 'Embroidery'} · Click “Edit Embroidery” inside Runway to position, scale & blend`;
+    }
+  }
+  const frame = $('runwayFrame');
+  if (!frame) return;
+  if (ensureLoaded && !frame.getAttribute('src') && frame.dataset.src) {
+    frame.src = frame.dataset.src;
+    return;
+  }
+  if (frame.getAttribute('src') && frame.contentWindow) {
+    try {
+      if (job?.files?.preview) {
+        frame.contentWindow.postMessage({ type: 'SET_EMBROIDERY', job }, window.location.origin);
+      }
+      if (ensureLoaded) {
+        frame.contentWindow.dispatchEvent(new Event('resize'));
+      }
+    } catch {}
+  }
+}
+
+const runwayFrameEl = $('runwayFrame');
+if (runwayFrameEl) {
+  runwayFrameEl.addEventListener('load', () => {
+    if (state.currentJob) syncEmbroideryToRunway(state.currentJob);
+  });
+}

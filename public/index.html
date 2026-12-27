@@ -41,6 +41,9 @@
       <button type="button" class="nav-pill" data-view="merch">
         <span class="ic">🛍</span> Merch Studio (56)
       </button>
+      <button type="button" class="nav-pill" data-view="runway">
+        <span class="ic">✧</span> Try the Look
+      </button>
       <button type="button" class="nav-pill" data-view="batch">
         <span class="ic">⧉</span> Batch
       </button>
@@ -76,6 +79,10 @@
         <button type="button" class="side-item" data-view="merch">
           <span class="side-ic">🛍</span>
           <span>Merch 50+</span>
+        </button>
+        <button type="button" class="side-item" data-view="runway">
+          <span class="side-ic">✧</span>
+          <span>Runway</span>
         </button>
         <button type="button" class="side-item" data-view="history">
           <span class="side-ic">↺</span>
@@ -477,6 +484,27 @@
               </div>
             </div>
           </div>
+
+          <!-- SECTION C: TRY THE LOOK — RUNWAY -->
+          <div class="studio-hero-card" id="openRunwayStudioCard">
+            <div class="studio-hero-visual" style="background:#f8f8f8;">
+              <img src="https://reel-ref-try-the-look.vercel.app/assets/model-1-640.webp" alt="Try the Look Runway" style="object-fit:contain; object-position:center bottom; padding-top:12px;" />
+              <span class="studio-pill-badge runway">SECTION C · 3D LOOKBOOK RUNWAY</span>
+            </div>
+            <div class="studio-hero-body">
+              <h2>TRY THE LOOK — RUNWAY</h2>
+              <p class="studio-hero-sub">Preview your embroidery automatically styled on 6 live runway looks.</p>
+              <ul class="studio-hero-list">
+                <li>Turning 3D ring carousel with 6 full-body editorial models, depth blur, custom Drag/View cursor &amp; View Look pins</li>
+                <li>Your generated embroidery attaches directly to every look with live drag positioning, scale, rotation, 3D chest tilt &amp; fabric blend</li>
+                <li>Complete-the-look shoppable panel, size pickers, styling bag shortlist &amp; 1080×1920 look export</li>
+              </ul>
+              <div class="studio-hero-foot">
+                <span class="mini-tag">6 Full-Body Looks · Auto-Attached Embroidery</span>
+                <button type="button" class="btn-start-cta" style="background:linear-gradient(135deg,#18181b,#3f3f46); border-color:rgba(255,255,255,0.28); box-shadow:0 0 22px rgba(255,255,255,0.12);" data-view="runway">Open Runway Studio →</button>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -712,6 +740,23 @@
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- ==================== SECTION C: TRY THE LOOK — RUNWAY ==================== -->
+      <section class="view" id="view-runway">
+        <div class="runway-embed-shell">
+          <div class="runway-embed-bar">
+            <div class="runway-embed-left">
+              <span class="mini-tag" style="background:rgba(255,255,255,0.12); color:#fff;">SECTION C · TRY THE LOOK</span>
+              <span class="runway-embed-status" id="runwaySyncStatus">Embroidery auto-attached · Use “Edit Embroidery” inside the Runway to drag, position, scale &amp; blend</span>
+            </div>
+            <div class="runway-embed-actions">
+              <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" data-view="dashboard">← Mockup Hub</button>
+              <a class="act-btn act-primary" style="padding:5px 12px; font-size:11.5px;" href="/runway.html" target="_blank" rel="noopener noreferrer">↗ Open Fullscreen Runway</a>
+            </div>
+          </div>
+          <iframe id="runwayFrame" class="runway-iframe" data-src="/runway.html" title="Try the Look — Runway"></iframe>
         </div>
       </section>
 
