@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Embrodory Photo Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Embrodory <span>Photo Studio</span></h1>
+    <p>Drop in a photo, pick a size and quality, download a machine-ready <code>.dst</code>. Everything runs on this PC.</p>
+  </header>
+
+  <main>
+    <section id="left">
+      <div id="dropzone" tabindex="0">
+        <input id="file" type="file" accept="image/*" hidden />
+        <p id="dropHint"><strong>Drop an image here</strong> or click to browse<br />
+        <small>PNG, JPG, GIF, WebP, BMP, SVG…</small></p>
+        <canvas id="thumb" hidden></canvas>
+      </div>
+
+      <div id="controls" class="panel">
+        <fieldset>
+          <legend>Style</legend>
+          <label><input type="radio" name="mode" value="photo" checked /> Photo (multi-colour)</label>
+          <label><input type="radio" name="mode" value="lineart" /> Line art (black &amp; white)</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Size</legend>
+          <div class="row">
+            <label>Width <input id="widthMm" type="number" min="5" max="400" step="1" value="80" /> mm</label>
+            <span id="sizeOut" class="muted">—</span>
+          </div>
+          <div class="row presets" id="sizePresets">
+            <button data-mm="40">40</button><button data-mm="60">60</button>
+            <button data-mm="80" class="on">80</button><button data-mm="100">100</button>
+            <button data-mm="130">130</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Stitch quality</legend>
+          <div class="row">
+            <select id="quality">
+              <option value="economy">Economy — fewer stitches, faster sew</option>
+              <option value="standard" selected>Standard — recommended</option>
+              <option value="detailed">Detailed — finest, most stitches</option>
+            </select>
+          </div>
+          <p class="muted" id="qualityHint">Row spacing 0.6 mm · stitch length ≤ 3 mm</p>
+        </fieldset>
+
+        <fieldset id="photoOnly">
+          <legend>Colours <span class="muted" id="colorsOut">5</span></legend>
+          <input id="colors" type="range" min="2" max="8" step="1" value="5" />
+          <p class="muted">Recommended: 4–6 for photos, 2–3 for logos.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Background</legend>
+          <div class="row">
+            <select id="bgMode">
+              <option value="none" selected>Keep everything</option>
+              <option value="auto">Remove — detect from corners</option>
+              <option value="alpha">Remove — transparent pixels</option>
+              <option value="color">Remove — picked colour</option>
+            </select>
+          </div>
+          <div class="row" id="bgColorRow" hidden>
+            <label>Colour <input id="bgColor" type="color" value="#ffffff" /></label>
+            <label>Tolerance <input id="bgTol" type="range" min="0" max="60" value="12" /></label>
+            <span id="bgTolOut" class="muted">12</span>
+          </div>
+          <p class="muted">
+            Auto samples the four photo corners. Click the thumbnail to pick a
+            colour. Logos on a plain background come out cleanest.
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Tone</legend>
+          <div class="row"><label>Brightness <input id="brightness" type="range" min="-60" max="60" value="0" /></label><span id="brightnessOut" class="muted">0</span></div>
+          <div class="row"><label>Contrast <input id="contrast" type="range" min="-60" max="60" value="0" /></label><span id="contrastOut" class="muted">0</span></div>
+          <div class="row" id="thresholdRow" hidden><label>Threshold <input id="threshold" type="range" min="0" max="255" value="128" /></label><span id="thresholdOut" class="muted">128</span></div>
+          <div class="row">
+            <label>Smoothing
+              <select id="smooth"><option value="0">Off</option><option value="1" selected>Light</option><option value="2">Strong</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Remove specks smaller than
+              <input id="despeckle" type="number" min="0" max="5" step="0.5" value="1" /> mm²
+            </label>
+          </div>
+        </fieldset>
+
+        <button id="go" disabled>Generate .dst</button>
+        <p id="status" class="muted">Load an image to begin.</p>
+      </div>
+    </section>
+
+    <section id="right" class="panel">
+      <h2>Preview</h2>
+      <div id="preview"><p class="muted">The stitched result appears here.</p></div>
+      <div id="stats" hidden>
+        <h2>Design</h2>
+        <ul id="statsList"></ul>
+        <div id="warnings"></div>
+        <div id="legend"></div>
+        <button id="download" hidden>Download .dst</button>
+        <button id="mockup3d" hidden>Mockup in 3D</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="embrodory-app.js"></script>
+</body>
+</html>

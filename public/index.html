@@ -1,121 +1,942 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Embrodory Photo Studio</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZigZag Engine Studio — Pro Photo &amp; PNG to DST</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-  <header>
-    <h1>Embrodory <span>Photo Studio</span></h1>
-    <p>Drop in a photo, pick a size and quality, download a machine-ready <code>.dst</code>. Everything runs on this PC.</p>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <a class="brand" href="/littleline" style="text-decoration:none; color:inherit;" title="Back to LittleLine Home">
+      <div class="brand-logo">L</div>
+      <div>
+        <div class="brand-title">LittleLine</div>
+        <div class="brand-sub">Embroidery Studio</div>
+      </div>
+    </a>
+
+    <nav class="topnav" id="topNav">
+      <button type="button" class="nav-pill active" data-view="converter">
+        <span class="ic">⇄</span> Design Preview
+      </button>
+      <button type="button" class="nav-pill" data-view="zigzageditor">
+        <span class="ic">✎</span> ZigZag Editor
+      </button>
+      <button type="button" class="nav-pill" data-view="dashboard">
+        <span class="ic">◈</span> Mockup Hub
+      </button>
+      <button type="button" class="nav-pill" data-view="garment3d">
+        <span class="ic">✦</span> 3D Garment Studio
+      </button>
+      <button type="button" class="nav-pill" data-view="merch">
+        <span class="ic">🛍</span> Merch Studio (56)
+      </button>
+      <button type="button" class="nav-pill" data-view="runway">
+        <span class="ic">✧</span> Try the Look
+      </button>
+      <button type="button" class="nav-pill" data-view="batch">
+        <span class="ic">⧉</span> Batch
+      </button>
+      <button type="button" class="nav-pill" data-view="settings">
+        <span class="ic">⚙</span> Machine Lab
+      </button>
+    </nav>
+
+    <div class="top-right">
+      <div class="status-pill" id="engineStatus">
+        <span class="dot"></span>
+        <span>Checking engine…</span>
+      </div>
+    </div>
   </header>
 
-  <main>
-    <section id="left">
-      <div id="dropzone" tabindex="0">
-        <input id="file" type="file" accept="image/*" hidden />
-        <p id="dropHint"><strong>Drop an image here</strong> or click to browse<br />
-        <small>PNG, JPG, GIF, WebP, BMP, SVG…</small></p>
-        <canvas id="thumb" hidden></canvas>
+  <div class="app-shell">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar">
+      <nav class="side-nav" id="sideNav">
+        <button type="button" class="side-item active" data-view="converter">
+          <span class="side-ic">⌂</span>
+          <span>Home</span>
+        </button>
+        <button type="button" class="side-item" data-view="zigzageditor">
+          <span class="side-ic">✎</span>
+          <span>ZigZag</span>
+        </button>
+        <button type="button" class="side-item" data-view="dashboard">
+          <span class="side-ic">◈</span>
+          <span>Hub</span>
+        </button>
+        <button type="button" class="side-item" data-view="garment3d">
+          <span class="side-ic">✦</span>
+          <span>3D Studio</span>
+        </button>
+        <button type="button" class="side-item" data-view="merch">
+          <span class="side-ic">🛍</span>
+          <span>Merch 50+</span>
+        </button>
+        <button type="button" class="side-item" data-view="runway">
+          <span class="side-ic">✧</span>
+          <span>Runway</span>
+        </button>
+        <button type="button" class="side-item" data-view="history">
+          <span class="side-ic">↺</span>
+          <span>History</span>
+        </button>
+        <button type="button" class="side-item" data-view="presets">
+          <span class="side-ic">☆</span>
+          <span>Presets</span>
+        </button>
+        <button type="button" class="side-item" data-view="logs">
+          <span class="side-ic">▤</span>
+          <span>Logs</span>
+        </button>
+        <button type="button" class="side-item" data-view="about">
+          <span class="side-ic">?</span>
+          <span>Help</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sf-title">ZigZag Engine Studio</div>
+        <div class="sf-sub">Stitch Smart.<br/>Create Better.</div>
       </div>
+    </aside>
 
-      <div id="controls" class="panel">
-        <fieldset>
-          <legend>Style</legend>
-          <label><input type="radio" name="mode" value="photo" checked /> Photo (multi-colour)</label>
-          <label><input type="radio" name="mode" value="lineart" /> Line art (black &amp; white)</label>
-        </fieldset>
+    <!-- MAIN CONTENT -->
+    <main class="workspace">
+      <!-- ==================== VIEW: CONVERTER ==================== -->
+      <section class="view active" id="view-converter">
+        <div class="converter-grid">
+          <!-- LEFT COLUMN -->
+          <div class="col-left">
+            <!-- Dropzone -->
+            <div class="dropzone" id="dropzone">
+              <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.svg,.pes,.dst,.exp,.jef,.vp3" multiple hidden />
+              <div class="dz-cloud">☁</div>
+              <div class="dz-title">Drop Your Image Here</div>
+              <div class="dz-sub">Supports PNG, JPG, WebP, GIF, BMP, TIFF, SVG, PES, DST and more…</div>
+              <button type="button" class="btn-glow-purple" id="browseBtn">Browse Files →</button>
+            </div>
 
-        <fieldset>
-          <legend>Size</legend>
-          <div class="row">
-            <label>Width <input id="widthMm" type="number" min="5" max="400" step="1" value="80" /> mm</label>
-            <span id="sizeOut" class="muted">—</span>
-          </div>
-          <div class="row presets" id="sizePresets">
-            <button data-mm="40">40</button><button data-mm="60">60</button>
-            <button data-mm="80" class="on">80</button><button data-mm="100">100</button>
-            <button data-mm="130">130</button>
-          </div>
-        </fieldset>
+            <!-- Selected File(s) -->
+            <div class="card" id="selectedCard">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">▤</span> Selected File (<span id="queueCount">0</span>)</div>
+                <button type="button" class="btn-danger-link" id="clearQueueBtn">🗑 Clear All</button>
+              </div>
+              <div id="selectedEmpty" class="muted-center">No file selected yet</div>
+              <div id="queueList" class="selected-list hidden"></div>
+            </div>
 
-        <fieldset>
-          <legend>Stitch quality</legend>
-          <div class="row">
-            <select id="quality">
-              <option value="economy">Economy — fewer stitches, faster sew</option>
-              <option value="standard" selected>Standard — recommended</option>
-              <option value="detailed">Detailed — finest, most stitches</option>
-            </select>
-          </div>
-          <p class="muted" id="qualityHint">Row spacing 0.6 mm · stitch length ≤ 3 mm</p>
-        </fieldset>
+            <!-- Conversion Mode Switcher: Standard Quick Mode vs Pro Commercial 120+ Engine -->
+            <div class="card conv-mode-card">
+              <div class="conv-mode-head">
+                <div>
+                  <div class="card-title"><span class="ic">⚡</span> Conversion Mode</div>
+                  <div class="muted" id="convModeDesc" style="font-size:11px;margin-top:2px;">Fast 1-click commercial conversion with smart defaults</div>
+                </div>
+                <span class="mini-tag" id="convModeBadge">Standard</span>
+              </div>
+              <div class="conv-mode-switch" role="tablist" aria-label="Conversion Mode">
+                <button type="button" class="conv-mode-btn active" id="convModeStdBtn" data-conv-mode="standard">
+                  <strong>⚡ Standard Mode</strong>
+                  <span>Fast &amp; Clean</span>
+                </button>
+                <button type="button" class="conv-mode-btn" id="convModeProBtn" data-conv-mode="pro">
+                  <strong>🎛 Pro Commercial</strong>
+                  <span id="proCtrlCountLbl">120+ Controls</span>
+                </button>
+              </div>
+            </div>
 
-        <fieldset id="photoOnly">
-          <legend>Colours <span class="muted" id="colorsOut">5</span></legend>
-          <input id="colors" type="range" min="2" max="8" step="1" value="5" />
-          <p class="muted">Recommended: 4–6 for photos, 2–3 for logos.</p>
-        </fieldset>
+            <!-- Image Processing Options (Standard Mode) -->
+            <div class="card" id="standardPreprocessCard">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">✎</span> Image Processing Options</div>
+                <label class="switch">
+                  <input type="checkbox" id="enablePreprocess" checked />
+                  <span class="slider-switch"></span>
+                </label>
+              </div>
 
-        <fieldset>
-          <legend>Background</legend>
-          <div class="row">
-            <select id="bgMode">
-              <option value="none" selected>Keep everything</option>
-              <option value="auto">Remove — detect from corners</option>
-              <option value="alpha">Remove — transparent pixels</option>
-              <option value="color">Remove — picked colour</option>
-            </select>
+              <div class="check-row">
+                <label class="check-item">
+                  <input type="checkbox" id="removeBg" checked />
+                  <span>Remove Outer Background</span>
+                </label>
+                <label class="check-item">
+                  <input type="checkbox" id="activeRaster" checked disabled />
+                  <span>Photos / PNG</span>
+                </label>
+              </div>
+
+              <label class="field" style="margin-bottom:10px;">
+                <span>Internal White / Enclosed Parts</span>
+                <select id="internalWhiteMode">
+                  <option value="stitch" selected>Stitch Internal White as Thread (Eyes, Face, Fill)</option>
+                  <option value="open">Leave Internal White Open (Fabric Shows Through)</option>
+                  <option value="raw">Engine Auto (No Masking)</option>
+                </select>
+              </label>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <span>Simplify Colors (<span id="colorsLabel">Off</span>)</span>
+                  <span class="badge-val" id="colorsBadge">0</span>
+                </div>
+                <input type="range" id="maxColors" min="0" max="15" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <span>Contrast (<span id="contrastLabel">0%</span>)</span>
+                  <span class="badge-val" id="contrastBadge">0%</span>
+                </div>
+                <input type="range" id="contrast" min="-40" max="80" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <span>BG Tolerance (<span id="bgTolLabel">28</span>)</span>
+                  <span class="badge-val" id="bgTolBadge">28</span>
+                </div>
+                <input type="range" id="bgTol" min="5" max="90" value="28" />
+              </div>
+            </div>
+
+            <!-- Embroidery & DST Settings -->
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">⚙</span> Embroidery &amp; DST Settings</div>
+                <span class="mini-tag" id="machineCountTag">Loading machines…</span>
+              </div>
+
+              <div class="form-2col">
+                <label class="field">
+                  <span>Machine Profile</span>
+                  <select id="machine"></select>
+                </label>
+
+                <label class="field">
+                  <span>Hoop Size (mm)</span>
+                  <select id="hoopPreset"></select>
+                </label>
+
+                <label class="field hidden" id="customHoopField">
+                  <span>Custom Hoop (W×H mm)</span>
+                  <input type="text" id="customHoop" value="120x120" placeholder="e.g. 120x120" />
+                </label>
+
+                <label class="field">
+                  <span>Fabric Preset</span>
+                  <select id="fabric"></select>
+                </label>
+
+                <label class="field">
+                  <span>Fill Style / Texture</span>
+                  <select id="fillStyle">
+                    <option value="tatami" selected>Tatami (Classic Commercial)</option>
+                    <option value="natural">Natural (30% organic stagger)</option>
+                    <option value="fur">Fur / Plush (75% + feather)</option>
+                    <option value="thread-painting">Thread Painting (50% + soft edge)</option>
+                    <option value="contour">Contour / Ripple</option>
+                    <option value="meander">Meander / Quilting</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="check-grid" id="standardCheckGrid">
+                <label class="check-item" title="Eliminates <0.5mm micro-stitches, enforces safe 0.46mm commercial density, and embeds Tajima TC: RGB colors"><input type="checkbox" id="commercialOptimize" checked /><span>Commercial DST Fix (9+/10)</span></label>
+                <label class="check-item"><input type="checkbox" id="hatMode" /><span>Cap / Hat Order</span></label>
+                <label class="check-item"><input type="checkbox" id="keepOverlaps" /><span>Keep Overlaps</span></label>
+                <label class="check-item"><input type="checkbox" id="overSewn" /><span>Fewer Trims (Over-sewn)</span></label>
+                <label class="check-item"><input type="checkbox" id="generateAllZip" checked /><span>All-Formats ZIP</span></label>
+              </div>
+
+              <details class="pro-tuning" id="standardQuickDetails">
+                <summary>Pro Stitch Engine Tuning (Pull Comp, Underlay, Density, Multi-Size)</summary>
+                <div class="form-2col">
+                  <label class="field">
+                    <span>Pull Compensation (mm)</span>
+                    <input type="number" id="pullComp" step="0.05" min="0" max="1.5" placeholder="Auto (fabric)" />
+                  </label>
+                  <label class="field">
+                    <span>Row Spacing / Density (mm)</span>
+                    <input type="number" id="spacing" step="0.05" min="0.2" max="1.5" placeholder="Auto (0.40)" />
+                  </label>
+                  <label class="field">
+                    <span>Max Stitch Length (mm)</span>
+                    <input type="number" id="maxStitch" step="0.5" min="1" max="12" placeholder="Auto (3.5)" />
+                  </label>
+                  <label class="field">
+                    <span>Fill Angle (deg)</span>
+                    <input type="number" id="fillAngle" step="5" min="0" max="360" placeholder="Auto (45)" />
+                  </label>
+                  <label class="field">
+                    <span>Fill Underlay</span>
+                    <select id="fillUnderlay">
+                      <option value="">Fabric Default</option>
+                      <option value="walk+rows">Edge Walk + Rows (Strong)</option>
+                      <option value="walk">Edge Walk Only</option>
+                      <option value="rows">Rows Only</option>
+                      <option value="none">None</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Satin Underlay</span>
+                    <select id="satinUnderlay">
+                      <option value="">Fabric Default</option>
+                      <option value="center+contour+zigzag">Center + Contour + Zigzag</option>
+                      <option value="center+contour">Center + Contour</option>
+                      <option value="center">Center Walk</option>
+                      <option value="contour">Contour</option>
+                      <option value="none">None</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Min Stitch Filter (mm)</span>
+                    <input type="number" id="minStitch" step="0.1" min="0.1" max="1.0" value="0.6" />
+                  </label>
+                  <label class="field">
+                    <span>Lock Stitches</span>
+                    <select id="lockStyle">
+                      <option value="">Machine Default</option>
+                      <option value="back:0.4:4">Back (0.4mm × 4)</option>
+                      <option value="triangle:0.5:3">Triangle (0.5mm × 3)</option>
+                      <option value="none">None</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Stagger Rows (1–8)</span>
+                    <input type="number" id="stagger" min="1" max="8" placeholder="Auto (4)" />
+                  </label>
+                  <label class="field">
+                    <span>Satin Auto-Split (mm)</span>
+                    <input type="number" id="satinSplit" step="0.5" min="0" max="15" placeholder="Auto (7)" />
+                  </label>
+                  <label class="field">
+                    <span>Machine Speed (SPM)</span>
+                    <input type="number" id="machineSpm" step="50" min="300" max="1500" value="800" />
+                  </label>
+                  <label class="field">
+                    <span>Multi-Size DST Pack (mm)</span>
+                    <input type="text" id="multiSizes" placeholder="100x100,130x180,200x200" />
+                  </label>
+                </div>
+              </details>
+            </div>
+
+            <!-- Pro Commercial Digitizer Console (120+ Technical Embroidery & Machine Parameters) -->
+            <div id="proModeMount" class="hidden"></div>
           </div>
-          <div class="row" id="bgColorRow" hidden>
-            <label>Colour <input id="bgColor" type="color" value="#ffffff" /></label>
-            <label>Tolerance <input id="bgTol" type="range" min="0" max="60" value="12" /></label>
-            <span id="bgTolOut" class="muted">12</span>
+
+          <!-- RIGHT COLUMN -->
+          <div class="col-right">
+            <!-- Preview Card -->
+            <div class="card preview-card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">◉</span> Preview</div>
+                <div class="preview-toolbar">
+                  <button type="button" class="tool-btn" id="zoomOutBtn" title="Zoom Out">−</button>
+                  <span class="zoom-pill" id="zoomLabel">100%</span>
+                  <button type="button" class="tool-btn" id="zoomInBtn" title="Zoom In">+</button>
+                  <button type="button" class="tool-btn" id="zoomResetBtn" title="Fit">⛶</button>
+                  <div class="seg-toggle">
+                    <button type="button" class="seg-btn" id="modeOriginalBtn">Original</button>
+                    <button type="button" class="seg-btn active" id="modeEmbroideryBtn">Embroidery</button>
+                    <button type="button" class="seg-btn" id="modePartsBtn">✂ Edit Parts</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="preview-stage" id="previewStage">
+                <div class="stage-empty" id="stageEmpty">
+                  <div class="stage-empty-ic">🪡</div>
+                  <div>Upload an image and click <strong>Start Conversion</strong> to see live embroidery stitches</div>
+                </div>
+                <div class="stage-frame hidden" id="stageFrame">
+                  <span class="crop-mark tl"></span>
+                  <span class="crop-mark tr"></span>
+                  <span class="crop-mark bl"></span>
+                  <span class="crop-mark br"></span>
+                  <img id="previewImg" alt="Preview" />
+                  <canvas id="preparedCanvas" class="hidden"></canvas>
+                  <canvas id="partsCanvas" class="hidden" title="Click any part to toggle Stitched Thread vs Open Fabric"></canvas>
+                </div>
+                <div id="partsHoverTip" class="parts-hover-tip hidden"></div>
+                <div class="converting-overlay hidden" id="convertingOverlay">
+                  <div class="glow-spinner"></div>
+                  <div id="convertingText">Digitizing stitches…</div>
+                </div>
+              </div>
+
+              <!-- Interactive Post-Generation Internal Parts & Thread Selector -->
+              <div id="partsEditorPanel" class="parts-editor-panel hidden">
+                <div class="parts-bar">
+                  <div class="parts-bar-title">
+                    <strong>✂ Manual Internal Parts &amp; Thread Selector</strong>
+                    <span class="muted">Click any part on the preview (or below) to switch between <b>🧵 Stitched Thread</b> and <b>✂ Open Fabric (No Thread)</b>, or remap its thread color.</span>
+                  </div>
+                  <div class="parts-bar-actions">
+                    <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" id="partsStitchWhiteBtn">🧵 Stitch All Internal</button>
+                    <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" id="partsOpenWhiteBtn">✂ Open Internal White</button>
+                    <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" id="partsResetBtn">↺ Reset</button>
+                    <button type="button" class="btn-glow-purple" style="padding:6px 14px; font-size:12px;" id="partsRebuildBtn">⚡ Apply &amp; Rebuild Clean DST</button>
+                  </div>
+                </div>
+                <div class="parts-grid">
+                  <div class="parts-col">
+                    <div class="parts-col-head">Thread Color Groups (Click Swatch to Recolor)</div>
+                    <div id="partsColorGroups" class="parts-list"></div>
+                  </div>
+                  <div class="parts-col">
+                    <div class="parts-col-head">Individual Parts (<span id="partsCountSummary">0</span>)</div>
+                    <div id="partsRegionList" class="parts-list"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Download Action Row -->
+              <div class="action-row">
+                <a id="dlDst" class="act-btn act-primary disabled" download title="Commercial Tajima .DST with clean stitch lengths & embedded TC: thread colors">⬇ Download DST</a>
+                <a id="dlPes" class="act-btn act-teal disabled" download title="Brother/BabyLock .PES with full native RGB thread colors embedded">🎨 PES (True Colors)</a>
+                <a id="dlColorPack" class="act-btn disabled" download title="ZIP containing clean .DST + .EDR (Wilcom/Embird) + .INF (Tajima/Bernina) + .PES + Thread Chart">🧵 DST + Color Pack</a>
+                <a id="dlAllZip" class="act-btn disabled" download>📦 All Formats ZIP</a>
+                <a id="dlSizesZip" class="act-btn hidden" download>📐 Multi-Size DST</a>
+                <a id="dlSvg" class="act-btn disabled" download>✎ Traced SVG</a>
+                <a id="openWorksheet" class="act-btn disabled" target="_blank">▤ Worksheet</a>
+                <button type="button" id="editPartsQuickBtn" class="act-btn" disabled>✂ Edit Internal Parts</button>
+                <button type="button" id="tryOnGarmentBtn" class="act-btn act-primary" disabled>◈ Mockup Studio</button>
+                <button type="button" id="openStudioBtn" class="act-btn act-teal">✎ Edit in ZigZag Studio</button>
+              </div>
+            </div>
+
+            <!-- Stitch Statistics Bento Card -->
+            <div class="card stats-card">
+              <div class="stats-bento">
+                <!-- Radial Gauge -->
+                <div class="gauge-wrap">
+                  <svg class="radial-gauge" viewBox="0 0 120 120">
+                    <defs>
+                      <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#a855f7" />
+                        <stop offset="50%" stop-color="#6366f1" />
+                        <stop offset="100%" stop-color="#38bdf8" />
+                      </linearGradient>
+                    </defs>
+                    <circle class="gauge-bg" cx="60" cy="60" r="50" />
+                    <circle class="gauge-fg" id="gaugeArc" cx="60" cy="60" r="50" stroke-dasharray="314" stroke-dashoffset="314" />
+                  </svg>
+                  <div class="gauge-center">
+                    <div class="gauge-ic">🪡</div>
+                    <div class="gauge-num" id="statStitches">—</div>
+                    <div class="gauge-lbl">Stitches</div>
+                  </div>
+                  <div class="gauge-badge ok hidden" id="qualityBadge" title="Quality Check">✓</div>
+                </div>
+
+                <!-- Key-Value Metrics -->
+                <div class="stats-table">
+                  <div class="stats-title">Stitch Statistics</div>
+                  <div class="kv"><span>Fabric :</span><strong id="statFabric">—</strong></div>
+                  <div class="kv"><span>Density :</span><strong id="statDensity">Auto</strong></div>
+                  <div class="kv"><span>Colors :</span><strong id="statColors">—</strong></div>
+                  <div class="kv"><span>Size :</span><strong id="statSize">—</strong></div>
+                  <div class="kv"><span>Trims :</span><strong id="statTrims">—</strong></div>
+                  <div class="kv"><span>Est. Time :</span><strong id="statTime">—</strong></div>
+                </div>
+
+                <!-- Color Palette + Mini Thumb -->
+                <div class="palette-col">
+                  <div class="stats-title">True Thread Palette</div>
+                  <div class="palette-body">
+                    <div class="swatches" id="colorSwatches">
+                      <span class="muted">Awaiting conversion…</span>
+                    </div>
+                    <img id="miniThumb" class="mini-thumb hidden" alt="" />
+                  </div>
+                  <div class="muted" id="colorFormatNote" style="margin-top:6px; font-size:10.5px; line-height:1.35;">
+                    DST embeds <code>TC:</code> colors + exports <code>.EDR</code>/<code>.INF</code> &amp; native-color <code>.PES</code>.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Built-in Commercial DST Quality Report Strip -->
+              <div id="dstQualityBar" class="dst-quality-bar hidden">
+                <div class="dq-score ok" id="dqScoreBadge">9.5 / 10 · Production Ready</div>
+                <div class="dq-metrics" id="dqMetricsRow"></div>
+              </div>
+            </div>
+
+            <!-- Commercial Shop Setup, 15-Needle Bar Map & Batch Costing Sheet -->
+            <div class="card hidden" id="productionSpecCard"></div>
+
+            <!-- Conversion Log Card -->
+            <div class="card log-card">
+              <div class="card-head">
+                <div class="card-title"><span class="ic">▤</span> Conversion Log</div>
+                <button type="button" class="btn-danger-link" id="clearLogBtn">🗑 Clear Log</button>
+              </div>
+              <div class="log-list" id="logList">
+                <div class="log-row info"><span class="log-dot">●</span> ZigZag Engine Studio initialized. Upload any PNG, photo, or SVG to begin.</div>
+              </div>
+            </div>
+
+            <!-- Floating Start Conversion CTA -->
+            <div class="cta-bar">
+              <button type="button" class="btn-start-cta" id="convertBtn" disabled>
+                ▶ Start Conversion →
+              </button>
+            </div>
           </div>
-          <p class="muted">
-            Auto samples the four photo corners. Click the thumbnail to pick a
-            colour. Logos on a plain background come out cleanest.
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: EMBEDDED ZIGZAG STUDIO EDITOR (WASM) ==================== -->
+      <section class="view" id="view-zigzageditor"></section>
+
+      <!-- ==================== PART 1: POST-GENERATION MOCKUP DASHBOARD ==================== -->
+      <section class="view" id="view-dashboard">
+        <div class="card dash-summary-card">
+          <div class="dash-summary-grid">
+            <div class="dash-preview-box">
+              <img id="dashEmbPreview" class="hidden" alt="Generated Embroidery Preview" />
+              <div id="dashEmbEmpty" class="muted">No embroidery generated yet</div>
+            </div>
+            <div class="dash-info">
+              <div class="dash-kicker">GENERATED EMBROIDERY DESIGN</div>
+              <h2 id="dashDesignName">Upload &amp; Convert a Design First</h2>
+              <div class="dash-meta-row" id="dashDesignMeta">Dimensions · Stitches · Trims</div>
+              <div class="swatches" id="dashDesignColors" style="margin-top:10px;"></div>
+            </div>
+            <div class="dash-actions">
+              <a id="dashDlDst" class="act-btn act-primary disabled" download>⬇ Download Original .DST</a>
+              <a id="dashDlZip" class="act-btn disabled" download>📦 All Formats ZIP</a>
+              <button type="button" class="act-btn" data-view="converter">← Back to Converter</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="studio-split-grid">
+          <!-- SECTION A: 3D GARMENT STUDIO -->
+          <div class="studio-hero-card" id="open3DStudioCard">
+            <div class="studio-hero-visual">
+              <img src="/assets/merch/apparel/hoodie_front.jpg" alt="3D Garment Studio" />
+              <span class="studio-pill-badge">SECTION A · INTERACTIVE 3D GLB</span>
+            </div>
+            <div class="studio-hero-body">
+              <h2>3D GARMENT STUDIO</h2>
+              <p class="studio-hero-sub">Experience your embroidery design on realistic 3D garments.</p>
+              <ul class="studio-hero-list">
+                <li>Surface-conforming <code>DecalGeometry</code> + PBR raised thread normal/roughness/sheen shaders</li>
+                <li>Full 360° camera orbit, front/back/left/right presets, macro zoom &amp; custom GLB upload</li>
+                <li>Preserves 100% original embroidery shapes, colors &amp; proportions from every angle</li>
+              </ul>
+              <div class="studio-hero-foot">
+                <span class="mini-tag" id="dash3dCountTag">Checking 3D GLB assets…</span>
+                <button type="button" class="btn-start-cta" data-view="garment3d">Open 3D Garment Studio →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SECTION B: MERCH STUDIO -->
+          <div class="studio-hero-card" id="openMerchStudioCard">
+            <div class="studio-hero-visual">
+              <img src="/assets/merch/bags/tote_front.jpg" alt="Merch Studio" />
+              <span class="studio-pill-badge teal">SECTION B · 50+ MERCH LIBRARY</span>
+            </div>
+            <div class="studio-hero-body">
+              <h2>MERCH STUDIO</h2>
+              <p class="studio-hero-sub">Explore your design on 50+ merchandise and promotional products.</p>
+              <ul class="studio-hero-list">
+                <li>7 categorized product lines: Apparel, Bags, Drinkware, Headwear, Office, Accessories &amp; Home</li>
+                <li>Product-specific 2D compositing: cylindrical mug wrap, curved cap crown &amp; fabric fold lighting</li>
+                <li>Dedicated 3-panel studio editor with color tinting, front/back views &amp; HD PNG export</li>
+              </ul>
+              <div class="studio-hero-foot">
+                <span class="mini-tag" id="dashMerchCountTag">Checking 56 merch templates…</span>
+                <button type="button" class="btn-start-cta" style="background:linear-gradient(135deg,#0f766e,#0284c7);" data-view="merch">Open Merch Studio →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SECTION C: TRY THE LOOK — RUNWAY -->
+          <div class="studio-hero-card" id="openRunwayStudioCard">
+            <div class="studio-hero-visual" style="background:#f8f8f8;">
+              <img src="https://reel-ref-try-the-look.vercel.app/assets/model-1-640.webp" alt="Try the Look Runway" style="object-fit:contain; object-position:center bottom; padding-top:12px;" />
+              <span class="studio-pill-badge runway">SECTION C · 3D LOOKBOOK RUNWAY</span>
+            </div>
+            <div class="studio-hero-body">
+              <h2>TRY THE LOOK — RUNWAY</h2>
+              <p class="studio-hero-sub">Preview your embroidery automatically styled on 6 live runway looks.</p>
+              <ul class="studio-hero-list">
+                <li>Turning 3D ring carousel with 6 full-body editorial models, depth blur, custom Drag/View cursor &amp; View Look pins</li>
+                <li>Your generated embroidery attaches directly to every look with live drag positioning, scale, rotation, 3D chest tilt &amp; fabric blend</li>
+                <li>Complete-the-look shoppable panel, size pickers, styling bag shortlist &amp; 1080×1920 look export</li>
+              </ul>
+              <div class="studio-hero-foot">
+                <span class="mini-tag">6 Full-Body Looks · Auto-Attached Embroidery</span>
+                <button type="button" class="btn-start-cta" style="background:linear-gradient(135deg,#18181b,#3f3f46); border-color:rgba(255,255,255,0.28); box-shadow:0 0 22px rgba(255,255,255,0.12);" data-view="runway">Open Runway Studio →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PART 2: DEDICATED 3D GARMENT STUDIO ==================== -->
+      <section class="view" id="view-garment3d">
+        <div class="studio3d-layout">
+          <!-- LEFT: Garment Selector -->
+          <div class="card g3d-left">
+            <div class="card-head">
+              <div class="card-title"><span class="ic">✦</span> 3D Garments (GLB)</div>
+              <button type="button" class="act-btn" style="padding:4px 10px; font-size:11px;" id="g3dUploadGlbBtn">+ Load .GLB</button>
+              <input type="file" id="g3dGlbUpload" accept=".glb,.gltf" hidden />
+            </div>
+            <div id="g3dSelectorList" class="g3d-selector-list"></div>
+          </div>
+
+          <!-- CENTER: 3D Viewport + Camera Controls + Exports -->
+          <div class="card g3d-center">
+            <div class="card-head" style="flex-wrap:wrap;">
+              <div class="card-title"><span class="ic">◉</span> 3D Garment Studio <span class="muted" style="font-weight:400;">(Orbit 360° · Scroll Zoom · Right-drag Pan)</span></div>
+              <div class="preview-toolbar">
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="front">Front</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="back">Back</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="left">Left</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="right">Right</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="macro">Macro</button>
+                <button type="button" class="tool-btn" id="g3dZoomIn" title="Zoom In">+</button>
+                <button type="button" class="tool-btn" id="g3dZoomOut" title="Zoom Out">−</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" data-g3d-cam="front">Reset</button>
+                <button type="button" class="act-btn" style="padding:5px 10px; font-size:11.5px;" id="g3dAutoRotate">↻ Steady Spin</button>
+              </div>
+            </div>
+
+            <div class="turntable-bar">
+              <span>Turntable Angle (0°–360°):</span>
+              <input type="range" id="g3dTurntableAngle" min="0" max="360" value="0" />
+              <span class="badge-val" id="g3dTurntableVal">0°</span>
+            </div>
+
+            <div class="g3d-viewport-shell">
+              <div id="g3dStage" class="g3d-stage"></div>
+              <div id="g3dLoadingOverlay" class="converting-overlay hidden">
+                <div class="glow-spinner"></div>
+                <div>Loading real 3D GLB garment &amp; projecting embroidery…</div>
+              </div>
+              <div id="g3dMissingBanner" class="g3d-missing-overlay hidden"></div>
+            </div>
+
+            <div class="action-row" style="margin-top:12px;">
+              <button type="button" class="act-btn act-primary" id="g3dExportCurrent">⬇ Export Current Angle PNG</button>
+              <button type="button" class="act-btn" id="g3dExportFront">⬇ Export Front View</button>
+              <button type="button" class="act-btn" id="g3dExportBack">⬇ Export Back View</button>
+              <button type="button" class="act-btn act-teal" id="g3dSyncDstBtn">⚡ Sync Optimal DST Settings</button>
+            </div>
+          </div>
+
+          <!-- RIGHT: Garment Customization & Embroidery Mapping -->
+          <div class="card g3d-right">
+            <div class="card-title" style="margin-bottom:10px;"><span class="ic">⚙</span> Garment &amp; Stitch Mapping</div>
+
+            <div class="ctrl-section">
+              <div class="ctrl-label">Garment Color</div>
+              <div class="color-picker-row">
+                <div class="swatches" id="g3dColors"></div>
+                <input type="color" id="g3dCustomColor" value="#1c2029" title="Custom color" />
+              </div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="ctrl-label">Embroidery Placement</div>
+              <div id="g3dPlacements" class="placement-list"></div>
+              <label class="check-item" style="margin-top:8px;">
+                <input type="checkbox" id="g3dClickPlaceToggle" />
+                <span>Click directly on 3D garment to place</span>
+              </label>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="slider-field">
+                <div class="slider-top"><span>Scale</span><span class="badge-val" id="g3dScaleVal">100%</span></div>
+                <input type="range" id="g3dScale" min="40" max="180" value="100" />
+              </div>
+              <div class="form-2col">
+                <div class="slider-field">
+                  <div class="slider-top"><span>Offset X</span><span class="badge-val" id="g3dPosXVal">0</span></div>
+                  <input type="range" id="g3dPosX" min="-30" max="30" value="0" />
+                </div>
+                <div class="slider-field">
+                  <div class="slider-top"><span>Offset Y</span><span class="badge-val" id="g3dPosYVal">0</span></div>
+                  <input type="range" id="g3dPosY" min="-30" max="30" value="0" />
+                </div>
+              </div>
+              <div class="slider-field">
+                <div class="slider-top"><span>Rotation</span><span class="badge-val" id="g3dRotVal">0°</span></div>
+                <input type="range" id="g3dRot" min="-180" max="180" value="0" />
+              </div>
+              <div class="slider-field">
+                <div class="slider-top"><span>3D Raised Stitch Intensity</span><span class="badge-val" id="g3dIntensityVal">1.6</span></div>
+                <input type="range" id="g3dStitchIntensity" min="2" max="35" value="16" />
+              </div>
+              <label class="check-item">
+                <input type="checkbox" id="g3dPreserveColors" checked />
+                <span>Preserve Original Thread Colors</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PART 3 & 4: DEDICATED MERCH STUDIO (56 PRODUCTS) ==================== -->
+      <section class="view" id="view-merch">
+        <!-- Library View -->
+        <div id="merchLibraryScreen">
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-head" style="flex-wrap:wrap;">
+              <div>
+                <div class="card-title"><span class="ic">🛍</span> MERCH STUDIO — 56 Product Mockup Library</div>
+                <div class="muted" id="merchManifestSummary" style="margin-top:4px;">Loading catalog…</div>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="merchSearchInput" class="search-input" placeholder="Search mug, tote, cap, hoodie…" />
+                <label class="check-item"><input type="checkbox" id="merchOnlyReadyToggle" /><span>Ready Photos Only</span></label>
+              </div>
+            </div>
+            <div class="merch-cat-bar" id="merchCategoryTabs"></div>
+          </div>
+          <div class="merch-grid" id="merchProductGrid"></div>
+        </div>
+
+        <!-- Dedicated 3-Panel Merch Mockup Editor -->
+        <div id="merchEditorScreen" class="hidden">
+          <div class="merch-editor-layout">
+            <!-- LEFT PANEL -->
+            <div class="card g3d-left">
+              <div class="card-head">
+                <button type="button" class="act-btn" style="padding:5px 11px; font-size:12px;" id="merchBackToLibBtn">← Library</button>
+                <div class="seg-toggle">
+                  <button type="button" class="seg-btn active" id="meFrontBtn">Front</button>
+                  <button type="button" class="seg-btn" id="meBackBtn">Back</button>
+                </div>
+              </div>
+              <div class="ctrl-label" style="margin-bottom:8px;">Category Products</div>
+              <div id="meCategorySiblings" class="g3d-selector-list"></div>
+            </div>
+
+            <!-- CENTER PANEL -->
+            <div class="card g3d-center">
+              <div class="card-head">
+                <div>
+                  <div class="card-title" id="meProductTitle">Product Mockup</div>
+                  <div class="muted" id="meProductCategory"></div>
+                </div>
+                <div class="preview-toolbar">
+                  <button type="button" class="tool-btn" id="meZoomOut">−</button>
+                  <span class="zoom-pill" id="meZoomVal">100%</span>
+                  <button type="button" class="tool-btn" id="meZoomIn">+</button>
+                  <button type="button" class="tool-btn" id="meZoomReset">⛶</button>
+                  <button type="button" class="btn-glow-purple" id="meExportBtn">⬇ Download Mockup PNG</button>
+                </div>
+              </div>
+              <div class="merch-canvas-stage">
+                <canvas id="merchCanvas" width="1024" height="1024"></canvas>
+              </div>
+            </div>
+
+            <!-- RIGHT PANEL -->
+            <div class="card g3d-right">
+              <div class="card-title" style="margin-bottom:10px;"><span class="ic">✎</span> Logo Placement Editor</div>
+
+              <div class="ctrl-section hidden" id="mePresetsGroup">
+                <div class="ctrl-label">Placement Presets</div>
+                <div id="mePresets" class="placement-list"></div>
+              </div>
+
+              <div class="ctrl-section">
+                <div class="slider-field">
+                  <div class="slider-top"><span>Logo Size</span><span class="badge-val" id="meSizeVal">22%</span></div>
+                  <input type="range" id="meSize" min="6" max="55" value="22" />
+                </div>
+                <div class="form-2col">
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Pos X</span><span class="badge-val" id="meXVal">50%</span></div>
+                    <input type="range" id="meX" min="10" max="90" value="50" />
+                  </div>
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Pos Y</span><span class="badge-val" id="meYVal">50%</span></div>
+                    <input type="range" id="meY" min="10" max="90" value="50" />
+                  </div>
+                </div>
+                <div class="form-2col">
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Rotation</span><span class="badge-val" id="meRotVal">0°</span></div>
+                    <input type="range" id="meRot" min="-45" max="45" value="0" />
+                  </div>
+                  <div class="slider-field">
+                    <div class="slider-top"><span>Curvature</span><span class="badge-val" id="meCurveVal">4%</span></div>
+                    <input type="range" id="meCurve" min="0" max="30" value="4" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="ctrl-section" id="meColorGroup">
+                <div class="ctrl-label">Product Color</div>
+                <div class="color-picker-row">
+                  <div class="swatches" id="meColors"></div>
+                  <input type="color" id="meCustomColor" value="#181b24" />
+                </div>
+              </div>
+
+              <div class="ctrl-section form-2col">
+                <label class="field">
+                  <span>Finish Mode</span>
+                  <select id="meFinish">
+                    <option value="embroidery" selected>Stitched Embroidery</option>
+                    <option value="print">Printed Ink Finish</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Background</span>
+                  <select id="meBg">
+                    <option value="studio" selected>Studio Dark</option>
+                    <option value="white">Clean White</option>
+                    <option value="grey">Soft Grey</option>
+                    <option value="dark">Deep Black</option>
+                  </select>
+                </label>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+                <button type="button" class="act-btn" style="justify-content:center;" id="meUploadPhotoBtn">📷 Upload Product Photo for Slot</button>
+                <input type="file" id="meUploadPhotoInput" accept=".png,.jpg,.jpeg,.webp" hidden />
+                <button type="button" class="act-btn" style="justify-content:center;" id="meResetBtn">↺ Reset Placement</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SECTION C: TRY THE LOOK — RUNWAY ==================== -->
+      <section class="view" id="view-runway">
+        <div class="runway-embed-shell">
+          <div class="runway-embed-bar">
+            <div class="runway-embed-left">
+              <span class="mini-tag" style="background:rgba(255,255,255,0.12); color:#fff;">SECTION C · TRY THE LOOK</span>
+              <span class="runway-embed-status" id="runwaySyncStatus">Embroidery auto-attached · Use “Edit Embroidery” inside the Runway to drag, position, scale &amp; blend</span>
+            </div>
+            <div class="runway-embed-actions">
+              <button type="button" class="act-btn" style="padding:5px 11px; font-size:11.5px;" data-view="dashboard">← Mockup Hub</button>
+              <a class="act-btn act-primary" style="padding:5px 12px; font-size:11.5px;" href="/runway.html" target="_blank" rel="noopener noreferrer">↗ Open Fullscreen Runway</a>
+            </div>
+          </div>
+          <iframe id="runwayFrame" class="runway-iframe" data-src="/runway.html" title="Try the Look — Runway"></iframe>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: BATCH PROCESSING ==================== -->
+      <section class="view" id="view-batch">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">⧉ Batch Processing Queue</div>
+            <button type="button" class="btn-glow-purple" id="batchConvertBtn">▶ Convert All Queued Files</button>
+          </div>
+          <p class="muted" style="margin-bottom:14px;">Drop multiple PNG/JPG/SVG files in the Converter or below, then convert every file using your active Machine, Hoop, Fabric, and Pro Stitch settings.</p>
+          <div id="batchList" class="batch-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: HISTORY ==================== -->
+      <section class="view" id="view-history">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">↺ Conversion History</div>
+            <button type="button" class="act-btn" id="refreshHistoryBtn">↻ Refresh</button>
+          </div>
+          <div id="historyGrid" class="history-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: PRESETS ==================== -->
+      <section class="view" id="view-presets">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">☆ Commercial Embroidery Presets</div>
+            <button type="button" class="btn-glow-purple" id="savePresetBtn">+ Save Current Settings as Preset</button>
+          </div>
+          <p class="muted" style="margin-bottom:14px;">Click any preset to instantly apply optimal machine, hoop, fabric, density, and cap settings.</p>
+          <div id="presetsGrid" class="presets-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: MACHINE LAB / SHOP LIMITS ==================== -->
+      <section class="view" id="view-settings">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">⚙ Machine Lab &amp; Shop Stitch-Limits Quality Gate</div>
+            <label class="switch">
+              <input type="checkbox" id="enableShopLimits" />
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+          <p class="muted" style="margin-bottom:14px;">When enabled, every generated <code>.dst</code> is automatically verified against your shop's physical machine tolerances using <code>zigzag check --limits</code>.</p>
+          <div class="form-3col">
+            <label class="field"><span>Shop / Machine Label</span><input type="text" id="limName" value="My Commercial DST Shop" /></label>
+            <label class="field"><span>Narrowest Satin (mm)</span><input type="number" id="limNarrowSatin" step="0.1" value="1.0" /></label>
+            <label class="field"><span>Widest Satin (mm)</span><input type="number" id="limWideSatin" step="0.5" value="7.0" /></label>
+            <label class="field"><span>Smallest Fill (mm)</span><input type="number" id="limSmallFill" step="0.1" value="1.5" /></label>
+            <label class="field"><span>Longest Uncut Jump (mm)</span><input type="number" id="limLongJump" step="0.5" value="12.1" /></label>
+            <label class="field"><span>Max Thread Density (mm/mm²)</span><input type="number" id="limThickThread" step="1" value="20" /></label>
+            <label class="field"><span>Hoop Clearance Room (mm)</span><input type="number" id="limHoopRoom" step="1" value="3" /></label>
+          </div>
+          <div style="margin-top:16px; display:flex; gap:10px;">
+            <button type="button" class="btn-glow-purple" id="saveLimitsBtn">Save Shop Limits</button>
+            <button type="button" class="act-btn" id="exportLimitsBtn">⬇ Export stitch-limits.json</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: FULL LOGS ==================== -->
+      <section class="view" id="view-logs">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">▤ Full Diagnostics &amp; ZigZag Engine Output</div>
+          </div>
+          <pre class="full-diag" id="fullDiagOutput">Run a conversion to inspect full ZigZag info &amp; stitch-check diagnostics here.</pre>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: ABOUT / HELP ==================== -->
+      <section class="view" id="view-about">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:12px;">ⓘ About ZigZag Engine Studio</div>
+          <p class="muted" style="line-height:1.65; max-width:780px;">
+            Powered by the open-source <strong>ZigZag</strong> Rust embroidery digitizing engine (v0.1.28). Converts any PNG, photo, JPEG, WebP, SVG, or existing stitch file into production-ready commercial <code>.dst</code> (Tajima), <code>.pes</code>, <code>.exp</code>, <code>.jef</code>, <code>.vp3</code>, and <code>.pec</code> machine files with full underlay, pull compensation, cap sewing order, color-change worksheets, and shop stitch-limit verification.
           </p>
-        </fieldset>
-
-        <fieldset>
-          <legend>Tone</legend>
-          <div class="row"><label>Brightness <input id="brightness" type="range" min="-60" max="60" value="0" /></label><span id="brightnessOut" class="muted">0</span></div>
-          <div class="row"><label>Contrast <input id="contrast" type="range" min="-60" max="60" value="0" /></label><span id="contrastOut" class="muted">0</span></div>
-          <div class="row" id="thresholdRow" hidden><label>Threshold <input id="threshold" type="range" min="0" max="255" value="128" /></label><span id="thresholdOut" class="muted">128</span></div>
-          <div class="row">
-            <label>Smoothing
-              <select id="smooth"><option value="0">Off</option><option value="1" selected>Light</option><option value="2">Strong</option></select>
-            </label>
+          <div class="help-tips">
+            <div class="tip-box"><strong>Photos → Embroidery:</strong> Turn on <em>Simplify Colors (6–10)</em> + <em>Thread Painting</em> or <em>Natural</em> fill style for cleaner stitch counts.</div>
+            <div class="tip-box"><strong>Logos with White Box:</strong> Turn on <em>Auto Remove Solid Background</em> so the machine doesn't stitch a giant white square.</div>
+            <div class="tip-box"><strong>Caps &amp; Hats:</strong> Pick <em>Structured Cap</em> or <em>Thin Cap</em> fabric and enable <em>Cap / Hat Order</em> (center-out, bottom-up).</div>
           </div>
-          <div class="row">
-            <label>Remove specks smaller than
-              <input id="despeckle" type="number" min="0" max="5" step="0.5" value="1" /> mm²
-            </label>
-          </div>
-        </fieldset>
+        </div>
+      </section>
+    </main>
+  </div>
 
-        <button id="go" disabled>Generate .dst</button>
-        <p id="status" class="muted">Load an image to begin.</p>
-      </div>
-    </section>
-
-    <section id="right" class="panel">
-      <h2>Preview</h2>
-      <div id="preview"><p class="muted">The stitched result appears here.</p></div>
-      <div id="stats" hidden>
-        <h2>Design</h2>
-        <ul id="statsList"></ul>
-        <div id="warnings"></div>
-        <div id="legend"></div>
-        <button id="download" hidden>Download .dst</button>
-        <button id="mockup3d" hidden>Mockup in 3D</button>
-      </div>
-    </section>
-  </main>
-
-  <script type="module" src="app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

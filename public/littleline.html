@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07050e" />
+  <title>Little Lines Studio Engine — Your Embroidery Design, In Real Life</title>
+  <meta name="description" content="Convert your design into commercial embroidery files and preview it on interactive 3D garments or 50+ realistic merchandise products." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0916'/%3E%3Cpath d='M24 11L11 46H32' stroke='%23a855f7' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M36 17L23 52H49' stroke='%23ffffff' stroke-width='7.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M37 36H53' stroke='%23c084fc' stroke-width='6.5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="preload" as="fetch" crossorigin href="https://cdn.jsdelivr.net/gh/stealthcrsh/ai-3d-studio@main/examples/glb-static/hoodie.glb" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/landing.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+</head>
+<body>
+  <div class="ll-backdrop" aria-hidden="true"></div>
+  <div class="ll-silk-waves" aria-hidden="true"></div>
+
+  <!-- ==================== NAVIGATION ==================== -->
+  <header class="ll-nav">
+    <div class="ll-wrap ll-nav-inner">
+      <a class="ll-brand" href="/littleline" aria-label="Little Lines Studio Engine Home">
+        <svg class="ll-brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="llNavGrad1" x1="8" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#c084fc" />
+              <stop offset="50%" stop-color="#a855f7" />
+              <stop offset="100%" stop-color="#7c3aed" />
+            </linearGradient>
+            <linearGradient id="llNavGrad2" x1="18" y1="12" x2="58" y2="54" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="65%" stop-color="#e9d5ff" />
+              <stop offset="100%" stop-color="#a855f7" />
+            </linearGradient>
+          </defs>
+          <!-- Stylized stitched double-L monogram matching brand identity -->
+          <path d="M24 11L11 46H32" stroke="url(#llNavGrad1)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M36 17L23 52H49" stroke="url(#llNavGrad2)" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M37 36H53" stroke="url(#llNavGrad1)" stroke-width="6.5" stroke-linecap="round" />
+        </svg>
+        <div class="ll-brand-text">
+          <span class="ll-brand-name">Little Lines</span>
+          <span class="ll-brand-sub">Studio Engine</span>
+        </div>
+      </a>
+
+      <nav class="ll-links" aria-label="Primary Navigation">
+        <a class="ll-link active" href="#hero">Home</a>
+        <a class="ll-link" href="/studio">Convert</a>
+        <div class="ll-dropdown" id="mockupsDropdown">
+          <button type="button" class="ll-link" aria-haspopup="true" aria-expanded="false">
+            Mockups
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="ll-drop-menu" role="menu">
+            <a class="ll-drop-item" href="/studio?tab=garment3d" role="menuitem">
+              <strong>3D Garment Studio</strong>
+              <span>Interactive 360° GLB apparel</span>
+            </a>
+            <a class="ll-drop-item" href="/studio?tab=merch" role="menuitem">
+              <strong>Merch Studio (50+)</strong>
+              <span>T-Shirts, Caps, Bags &amp; Drinkware</span>
+            </a>
+            <a class="ll-drop-item" href="/runway.html" role="menuitem">
+              <strong>Try the Look — Runway</strong>
+              <span>6 full-body editorial models</span>
+            </a>
+          </div>
+        </div>
+        <a class="ll-link" href="#cta">Pricing</a>
+        <a class="ll-link" href="#features">About</a>
+      </nav>
+
+      <div class="ll-nav-right">
+        <button type="button" class="ll-icon-btn" id="themeToggleBtn" aria-label="Toggle studio ambient brightness" title="Toggle studio ambient lighting">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+        <a class="btn-violet sm" href="/studio">Get Started →</a>
+        <button type="button" class="ll-icon-btn ll-mobile-toggle" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="ll-mobile-drawer" id="mobileDrawer">
+      <a href="#hero">Home</a>
+      <a href="/studio">Convert Photo / PNG to .DST</a>
+      <a href="/studio?tab=garment3d">3D Garment Studio</a>
+      <a href="/studio?tab=merch">50+ Merch Studio</a>
+      <a href="/runway.html">Try the Look — Runway</a>
+      <a href="#cta">Pricing &amp; Get Started</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== HERO SECTION ==================== -->
+    <section class="ll-hero" id="hero">
+      <div class="ll-wrap ll-hero-grid">
+        <div class="ll-hero-copy">
+          <div class="ll-pill hero-stagger">
+            <span aria-hidden="true">★</span> Premium Embroidery Solution
+          </div>
+
+          <h1 class="ll-hero-h1 hero-stagger">
+            Your Embroidery<br />
+            Design, <span class="accent">In Real Life</span>
+          </h1>
+
+          <p class="ll-hero-desc hero-stagger">
+            Convert your design and see it on 3D garments or 50+ merchandise products with stunning realism.
+          </p>
+
+          <div class="ll-hero-actions hero-stagger">
+            <a class="btn-violet" href="/studio">Start Converting →</a>
+            <a class="btn-outline" href="#merch-collection">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor" stroke="none"/>
+              </svg>
+              Explore Mockups
+            </a>
+          </div>
+
+          <div class="ll-trust hero-stagger">
+            <div class="ll-avatars" aria-hidden="true">
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#7c3aed,#4c1d95);">AR</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#a855f7,#6d28d9);">MK</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#6366f1,#312e81);">ST</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#ec4899,#7e22ce);">JL</span>
+            </div>
+            <span class="ll-trust-txt">Trusted by 100k+ Creators</span>
+          </div>
+        </div>
+
+        <!-- Interactive 3D Floating Black Hoodie + Orbiting Purple Thread + Tilted Real Embroidery Swatch -->
+        <div class="ll-hero-visual">
+          <div class="ll-hero-3d-shell" id="hero3dShell">
+            <div class="ll-hero-3d-canvas" id="hero3dContainer" aria-label="Interactive 3D black hoodie with raised purple embroidered Little Lines logo and animated purple embroidery thread"></div>
+            <div class="ll-hero-3d-fallback" id="hero3dFallback" hidden>
+              <img src="/assets/merch/apparel/hoodie_front.jpg" alt="3D Black Hoodie with Little Lines Embroidery" />
+            </div>
+            <div class="ll-hero-3d-hint">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              <span id="hero3dStatus">Interactive 3D Hoodie · Drag to Rotate</span>
+            </div>
+          </div>
+
+          <!-- Tilted "Real Embroidery Texture" Close-Up Detail Card -->
+          <div class="ll-macro-float" id="heroMacroFloat">
+            <div class="ll-macro-note">
+              <span>Real Embroidery<br />Texture</span>
+              <svg class="ll-macro-arrow" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 6 C30 8, 36 22, 26 38" />
+                <path d="M22 33 L26 38 L32 34" />
+              </svg>
+            </div>
+            <div class="ll-macro-card">
+              <canvas id="heroStitchMacro" width="360" height="332" aria-label="Close-up raised purple embroidery stitch animation on dark fabric"></canvas>
+              <button type="button" class="ll-macro-replay" id="replayMacroBtn" title="Replay stitch animation">↻ Stitch</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4-ITEM FEATURE STRIP ==================== -->
+    <section class="ll-feature-strip" id="features" aria-label="Key Platform Capabilities">
+      <div class="ll-wrap">
+        <div class="ll-strip-bar">
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">Interactive 3D Preview</div>
+              <div class="ll-strip-sub">Rotate · Zoom · Customize</div>
+            </div>
+          </div>
+
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">50+ Merch Options</div>
+              <div class="ll-strip-sub">Apparel, Bags, Drinkware &amp; More</div>
+            </div>
+          </div>
+
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12l4 6-10 13L2 9l4-6z"/><path d="M2 9h20M12 22L8 9l4-6 4 6-4 13z"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">True Embroidery Look</div>
+              <div class="ll-strip-sub">With Real Thread Detail</div>
+            </div>
+          </div>
+
+          <div class="ll-strip-item">
+            <div class="ll-strip-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </div>
+            <div>
+              <div class="ll-strip-title">High-Quality Export</div>
+              <div class="ll-strip-sub">PNG, HD &amp; Commercial .DST</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TWO STUDIO FEATURE CARDS ==================== -->
+    <section class="ll-studios" id="studios">
+      <div class="ll-wrap ll-studios-grid">
+        <!-- LEFT CARD: 3D GARMENT STUDIO -->
+        <article class="ll-studio-card" id="garment-studio-card">
+          <div class="ll-studio-copy">
+            <span class="ll-pill caps">✦ 3D GARMENT STUDIO</span>
+            <h2>See Your Design in 3D</h2>
+            <p>Explore your embroidery design on realistic 3D apparel.</p>
+            <ul class="ll-check-list">
+              <li><span class="ll-check-dot">✓</span> Rotate 360°</li>
+              <li><span class="ll-check-dot">✓</span> Change Colors</li>
+              <li><span class="ll-check-dot">✓</span> Adjust Placement</li>
+              <li><span class="ll-check-dot">✓</span> Export High-Quality</li>
+            </ul>
+            <a class="btn-white" href="/studio?tab=garment3d">Try 3D Studio →</a>
+          </div>
+
+          <div class="ll-g3d-visual">
+            <div class="ll-g3d-stage-wrap">
+              <div class="ll-g3d-canvas" id="card3dContainer" aria-label="Interactive 360-degree 3D garment turntable preview"></div>
+              <div class="ll-360-badge">
+                <svg width="64" height="14" viewBox="0 0 80 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                  <path d="M6 7 C22 15, 58 15, 74 7" stroke-linecap="round"/>
+                  <path d="M10 4 L5 7 L9 11" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M70 4 L75 7 L71 11" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                360°
+              </div>
+            </div>
+
+            <div class="ll-g3d-thumbs" id="card3dVariants" aria-label="Switch 3D garment color and style">
+              <button type="button" class="ll-g3d-thumb active" data-variant="0" title="Jet Black Hoodie"><canvas width="80" height="86"></canvas></button>
+              <button type="button" class="ll-g3d-thumb" data-variant="1" title="Crisp White T-Shirt"><canvas width="80" height="86"></canvas></button>
+              <button type="button" class="ll-g3d-thumb" data-variant="2" title="Midnight Navy Hoodie"><canvas width="80" height="86"></canvas></button>
+              <button type="button" class="ll-g3d-thumb" data-variant="3" title="Deep Forest Hoodie"><canvas width="80" height="86"></canvas></button>
+            </div>
+          </div>
+        </article>
+
+        <!-- RIGHT CARD: MERCH STUDIO -->
+        <article class="ll-studio-card" id="merch-studio-card">
+          <div class="ll-studio-copy">
+            <span class="ll-pill caps">🛍 MERCH STUDIO</span>
+            <h2>Explore 50+ Merch Products</h2>
+            <p>Apply your design on a wide range of merchandise.</p>
+            <ul class="ll-check-list">
+              <li><span class="ll-check-dot">✓</span> T-Shirts, Mugs, Bags</li>
+              <li><span class="ll-check-dot">✓</span> Caps, Bottles &amp; More</li>
+              <li><span class="ll-check-dot">✓</span> Realistic Mockups</li>
+              <li><span class="ll-check-dot">✓</span> Download Instantly</li>
+            </ul>
+            <a class="btn-white" href="/studio?tab=merch">Explore Merch →</a>
+          </div>
+
+          <div class="ll-merch-stage" aria-label="Merch Studio showcase: T-shirt, Tote bag, Cap, and Mug with embroidered logo">
+            <div class="ll-merch-cluster" id="merchCluster">
+              <canvas class="ll-mc-item ll-mc-tote" data-cluster-id="canvas-tote-bag" width="320" height="320" title="Canvas Tote Bag"></canvas>
+              <canvas class="ll-mc-item ll-mc-tee" data-cluster-id="classic-tshirt" width="340" height="340" title="Classic White T-Shirt"></canvas>
+              <canvas class="ll-mc-item ll-mc-cap" data-cluster-id="baseball-cap" width="300" height="300" title="Black Baseball Cap"></canvas>
+              <canvas class="ll-mc-item ll-mc-mug" data-cluster-id="ceramic-mug" width="280" height="280" title="Ceramic Coffee Mug"></canvas>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==================== MERCHANDISE GALLERY ==================== -->
+    <section class="ll-gallery-sec" id="merch-collection">
+      <div class="ll-wrap">
+        <div class="ll-gallery-bar">
+          <div class="ll-gallery-copy">
+            <span class="ll-pill caps">★ OUR MERCH COLLECTION</span>
+            <h2>From Fashion to Everyday Essentials</h2>
+            <p>Turn your design into something truly special.</p>
+            <a class="btn-outline" href="/studio?tab=merch" style="padding:9px 18px; font-size:13px;">View All Products →</a>
+          </div>
+
+          <div class="ll-gallery-rail-wrap">
+            <div class="ll-gallery-rail" id="merchGalleryRail" role="list"></div>
+            <div class="ll-gallery-arrows">
+              <button type="button" class="ll-arrow-btn" id="galPrevBtn" aria-label="Scroll merch left">←</button>
+              <button type="button" class="ll-arrow-btn" id="galNextBtn" aria-label="Scroll merch right">→</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FINAL CTA & MACRO EMBROIDERY FOOTER ==================== -->
+    <section class="ll-final-cta" id="cta">
+      <div class="ll-wrap ll-final-grid">
+        <div class="ll-footer-macro">
+          <canvas id="footerStitchMacro" width="420" height="310" aria-label="Macro raised purple and white LL embroidery stitched into dark charcoal fleece"></canvas>
+        </div>
+
+        <div class="ll-footer-trust">
+          <span class="ll-pill caps">★ TRUSTED BY CREATORS</span>
+          <p>Join thousands of designers who bring their ideas to life with <strong>Little Lines</strong>.</p>
+          <div class="ll-stars-row">
+            <div class="ll-avatars" aria-hidden="true">
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#7c3aed,#4c1d95);">AR</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#a855f7,#6d28d9);">MK</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#6366f1,#312e81);">ST</span>
+              <span class="ll-avatar" style="background:linear-gradient(135deg,#ec4899,#7e22ce);">JL</span>
+            </div>
+            <div>
+              <div class="ll-stars" aria-label="4.9 out of 5 stars">★★★★★</div>
+              <div class="ll-stars-meta">4.9/5 from 100k+ users</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ll-divider-v" aria-hidden="true"></div>
+
+        <div class="ll-footer-action">
+          <h2>Ready to Get Started?</h2>
+          <p>Turn your creativity into reality today.</p>
+          <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+            <a class="btn-violet" href="/studio">Start Converting Free →</a>
+            <a class="btn-outline" href="/runway.html" style="padding:11px 18px; font-size:13.5px;">Try the Look Runway</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sweeping Braided Purple Embroidery Thread & Silver Needle SVG -->
+      <svg class="ll-footer-thread-svg" viewBox="0 0 700 160" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="ftThreadGrad" x1="0" y1="80" x2="680" y2="80" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#6d28d9" stop-opacity="0.2" />
+            <stop offset="35%" stop-color="#a855f7" />
+            <stop offset="75%" stop-color="#c084fc" />
+            <stop offset="100%" stop-color="#7c3aed" />
+          </linearGradient>
+          <linearGradient id="ftNeedleGrad" x1="600" y1="15" x2="680" y2="145" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="45%" stop-color="#cbd5e1" />
+            <stop offset="100%" stop-color="#64748b" />
+          </linearGradient>
+          <filter id="ftGlow" x="-10%" y="-30%" width="120%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <path id="footerThreadPath" d="M-20 148 C90 78, 175 102, 240 132 C315 164, 420 154, 495 112 C560 76, 620 42, 652 72 C682 100, 624 148, 560 120" stroke="url(#ftThreadGrad)" stroke-width="5.5" stroke-linecap="round" filter="url(#ftGlow)" />
+        <path id="footerThreadStrand" d="M-20 152 C92 84, 178 106, 242 136 C318 168, 424 156, 498 115 C564 80, 616 48, 646 76" stroke="#e9d5ff" stroke-width="1.4" stroke-dasharray="9 6" stroke-linecap="round" opacity="0.82" />
+        <!-- Gleaming silver embroidery needle tilted into thread loop -->
+        <g transform="translate(620, 86) rotate(32)">
+          <ellipse cx="0" cy="-64" rx="2.6" ry="9" fill="none" stroke="#e2e8f0" stroke-width="2" />
+          <path d="M-2.4 -56 L2.4 -56 L0.5 68 L-0.5 68 Z" fill="url(#ftNeedleGrad)" />
+        </g>
+      </svg>
+    </section>
+  </main>
+
+  <!-- Quick Interactive Merchandise Preview Dialog -->
+  <dialog class="ll-modal" id="productModal">
+    <div class="ll-modal-head">
+      <div>
+        <span class="ll-pill caps" id="modalCatBadge">MERCH MOCKUP</span>
+        <h3 id="modalTitle" style="margin-top:8px; font-size:22px;">Product Name</h3>
+      </div>
+      <button type="button" class="ll-icon-btn" id="modalCloseBtn" aria-label="Close product preview">✕</button>
+    </div>
+    <div class="ll-modal-body">
+      <div class="ll-modal-preview">
+        <canvas id="modalPreviewCanvas" width="460" height="460"></canvas>
+      </div>
+      <div>
+        <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em; font-weight:700;">Product Color</div>
+        <div class="ll-swatch-row" id="modalColorRow"></div>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px; line-height:1.5;">
+          Realistic surface-aware embroidery compositing with raised stitch shadow and cloth-fold shading.
+        </p>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <a class="btn-violet" id="modalStudioLink" href="/studio?tab=merch" style="width:100%;">Customize in Studio →</a>
+          <a class="btn-outline" href="/studio" style="width:100%;">Upload Your Own Design</a>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/modules/landing/LandingApp.js"></script>
+</body>
+</html>
