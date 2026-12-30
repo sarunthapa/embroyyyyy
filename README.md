@@ -14,6 +14,9 @@ the format nearly every commercial embroidery machine reads.
 | `src/svgPreview.js` | Renders stitch segments to an SVG preview |
 | `server.js` | **Photo Studio** — local web server (`npm run studio`) |
 | `public/` | Photo Studio UI (upload, size/quality options, live preview, download) |
+| `public/mockup.html` + `mockup.js` | **3D Mockup Studio** — garments + decal-projected designs |
+| `public/mockup/models/` | Six CC0 garment GLBs (hoodies, jackets) + credits |
+| `public/vendor/three/` | Vendored three.js r188 (MIT), so the project stays dependency-free |
 | `scripts/generate-sample.mjs` | Writes `samples/heart.dst` |
 | `scripts/generate-uzumaki.mjs` | Writes `samples/uzumaki.dst` (Uzumaki spiral crest) |
 | `scripts/generate-ninja.mjs` | Writes `samples/ninja.dst` (single-colour ninja character) |
@@ -48,6 +51,30 @@ preview plus a downloadable `.dst`. Everything stays on your PC — no uploads.
 
 The generated `.dst` carries a self-describing header note (source name, size,
 stitch count, thread order) like the hand-made samples do.
+
+## 3D Mockup Studio — your design on a real garment
+
+```sh
+npm run studio   # then open http://localhost:4700/mockup.html
+```
+
+…or digitise a photo in Photo Studio and press **Mockup in 3D** — the stitch
+design is handed over to the new tab.
+
+Six bundled CC0 garments (black/white/zip hoodies, casual/denim/leather
+jackets — see `public/mockup/models/CREDITS.md`) load into a three.js scene
+and your design is projected onto the chest as a decal that follows the
+fabric's folds and lighting:
+
+- **Design** — the Photo Studio handoff, or upload any image. Tick *Run
+  through the digitiser* to turn an upload into real stitches first.
+- **Placement** — size/height sliders, *Flip side*, *Place from current
+  view*. The print side is auto-detected per garment (the verified fronts are
+  baked into the `GARMENTS` table; `?detect=1` re-measures them).
+- **Garment colour** — a tint that multiplies the fabric texture.
+- **Export** — a 2048 × 2048 PNG of the current view, with or without the
+  studio backdrop.
+- `?demo=1` loads a synthetic stitch design if you just want to see it work.
 
 ## Format notes (why this is machine-valid)
 

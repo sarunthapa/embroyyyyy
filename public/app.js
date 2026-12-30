@@ -23,6 +23,7 @@ const state = {
   height: 0,
   rgba: null, // Uint8ClampedArray, opaque, downsampled
   lastDst: null, // Uint8Array of the latest .dst
+  lastSvg: null, // stitch SVG (bg + legend stripped) for the 3D Mockup handoff
   busy: false,
 };
 
@@ -204,6 +205,10 @@ function render(out) {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
   state.lastDst = bytes;
+  // Keep a transparent stitch SVG for the Mockup Studio handoff: strip the
+  // background rect and the threads legend so the decal comes out clean.
+  state.lastSvg = out.svg.replace(/<rect[^>]*\/>/g, '').replace(/<text[\s\S]*?<\/text>/g, '');
+  $('mockup3d').hidden = false;
   const dl = $('download');
   dl.hidden = false;
   dl.onclick = () => {
@@ -305,6 +310,16 @@ $('thumb').addEventListener('click', (e) => {
   scheduleDigitize();
 });
 $('go').addEventListener('click', digitize);
+
+// Hand the current stitch design to the 3D Mockup Studio (new tab).
+$('mockup3d').addEventListener('click', () => {
+  if (!state.lastSvg) return;
+  sessionStorage.setItem(
+    'embrodory.mockup.design',
+    JSON.stringify({ svg: state.lastSvg, name: state.name }),
+  );
+  window.open('/mockup.html', '_blank');
+});
 
 syncModeUi();
 syncBgUi();

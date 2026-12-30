@@ -1,0 +1,70 @@
+/* Mockup Studio — same design language as the Photo Studio (style.css). */
+
+header a { color: var(--accent); }
+
+#viewport {
+  position: relative;
+  width: 100%;
+  height: min(74vh, 780px);
+  border-radius: 8px;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 18%, #f7f8fa 0%, #e7eaee 70%, #dde1e6 100%);
+}
+#scene { display: block; width: 100%; height: 100%; touch-action: none; }
+
+#garmentList { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#garmentList button {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+#garmentList button:hover { border-color: var(--accent); }
+#garmentList button.on {
+  border-color: var(--accent);
+  background: #eaf0fb;
+  font-weight: 600;
+}
+
+.btnlike {
+  display: inline-block;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f6f8fa;
+  cursor: pointer;
+}
+.btnlike:hover { border-color: var(--accent); }
+
+#designPanel .row button,
+fieldset .row button {
+  border: 1px solid var(--line);
+  background: #f6f8fa;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--ink);
+}
+#designPanel .row button:hover,
+fieldset .row button:hover { border-color: var(--accent); }
+
+#exportPng, #exportPngAlpha {
+  flex: 1;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+#exportPngAlpha { background: #4a6fae; }

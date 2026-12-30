@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Embrodory Mockup Studio</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="mockup.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js",
+        "three/addons/": "./vendor/three/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>Embrodory <span>Mockup Studio</span></h1>
+    <p>
+      Place a design on a real 3D garment — orbit, tint and export product shots.
+      <a href="/">← Photo Studio</a>
+    </p>
+  </header>
+
+  <main>
+    <section id="left">
+      <div class="panel">
+        <fieldset>
+          <legend>Garment</legend>
+          <div id="garmentList"></div>
+        </fieldset>
+      </div>
+
+      <div class="panel">
+        <fieldset>
+          <legend>Design</legend>
+          <div class="row">
+            <label class="btnlike" for="designFile">Upload image…</label>
+            <input id="designFile" type="file" accept="image/*" hidden />
+          </div>
+          <label class="row"><input id="stitchMode" type="checkbox" /> Run through the digitiser — show real stitches</label>
+          <div class="row" id="bgRow" hidden>
+            <label>Background
+              <select id="bgPick">
+                <option value="none" selected>Keep everything</option>
+                <option value="auto">Remove plain background</option>
+              </select>
+            </label>
+          </div>
+          <p class="muted" id="designStatus">No design yet — upload an image, or send one from Photo Studio.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Placement</legend>
+          <div class="row">
+            <label>Size <input id="dSize" type="range" min="15" max="90" value="42" /></label>
+            <span class="muted" id="dSizeOut">42 cm</span>
+          </div>
+          <div class="row">
+            <label>Height <input id="dHeight" type="range" min="35" max="80" value="60" /></label>
+            <span class="muted" id="dHeightOut">60%</span>
+          </div>
+          <div class="row">
+            <button id="flipSide" type="button">Flip side</button>
+            <button id="placeFromView" type="button">Place from current view</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Garment colour</legend>
+          <div class="row">
+            <input id="tint" type="color" value="#ffffff" />
+            <span class="muted">Tint multiplies the fabric texture</span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Export</legend>
+          <div class="row">
+            <button id="exportPng" type="button">Download PNG</button>
+            <button id="exportPngAlpha" type="button">Transparent PNG</button>
+          </div>
+          <p class="muted">2048 × 2048 product shot of the current view.</p>
+        </fieldset>
+      </div>
+    </section>
+
+    <section id="right" class="panel">
+      <div id="viewport"><canvas id="scene"></canvas></div>
+      <p id="status" class="muted">Loading garment…</p>
+    </section>
+  </main>
+
+  <script type="module" src="mockup.js"></script>
+</body>
+</html>
