@@ -41,6 +41,7 @@ test('the vendored three.js tree is complete and its relative imports resolve', 
   const files = [
     'three.module.min.js',
     'three.core.js',
+    'three.custom.min.js',
     'loaders/GLTFLoader.js',
     'controls/OrbitControls.js',
     'geometries/DecalGeometry.js',
